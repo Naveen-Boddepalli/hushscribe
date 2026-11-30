@@ -1,4 +1,5 @@
-import type { Segment } from './types'
+import { wrapLines } from './rules'
+import type { Segment, SubtitleRules } from './types'
 
 /** 3723.5 → "01:02:03,500" (SRT) or "01:02:03.500" (VTT). */
 export function formatTimestamp(seconds: number, separator: ',' | '.'): string {
@@ -22,15 +23,21 @@ export function formatClock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
-const cues = (segments: Segment[]) =>
-  segments.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.text.length > 0)
+/** Non-empty cues; with rules, text is broken into display lines. */
+const cues = (segments: Segment[], rules?: SubtitleRules) =>
+  segments
+    .map((s) => ({
+      ...s,
+      text: rules ? wrapLines(s.text, rules.maxCharsPerLine, rules.maxLines).join('\n') : s.text.trim(),
+    }))
+    .filter((s) => s.text.length > 0)
 
 export function toTxt(segments: Segment[]): string {
   return cues(segments).map((s) => s.text).join('\n') + '\n'
 }
 
-export function toSrt(segments: Segment[]): string {
-  return cues(segments)
+export function toSrt(segments: Segment[], rules?: SubtitleRules): string {
+  return cues(segments, rules)
     .map(
       (s, i) =>
         `${i + 1}\n${formatTimestamp(s.start, ',')} --> ${formatTimestamp(s.end, ',')}\n${s.text}\n`,
@@ -38,8 +45,8 @@ export function toSrt(segments: Segment[]): string {
     .join('\n')
 }
 
-export function toVtt(segments: Segment[]): string {
-  const body = cues(segments)
+export function toVtt(segments: Segment[], rules?: SubtitleRules): string {
+  const body = cues(segments, rules)
     .map((s) => `${formatTimestamp(s.start, '.')} --> ${formatTimestamp(s.end, '.')}\n${s.text}\n`)
     .join('\n')
   return `WEBVTT\n\n${body}`
@@ -47,15 +54,15 @@ export function toVtt(segments: Segment[]): string {
 
 export type ExportFormat = 'txt' | 'srt' | 'vtt'
 
-const builders: Record<ExportFormat, [(s: Segment[]) => string, string]> = {
+const builders: Record<ExportFormat, [(s: Segment[], r?: SubtitleRules) => string, string]> = {
   txt: [toTxt, 'text/plain'],
   srt: [toSrt, 'application/x-subrip'],
   vtt: [toVtt, 'text/vtt'],
 }
 
-export function downloadExport(segments: Segment[], format: ExportFormat, baseName: string) {
+export function downloadExport(segments: Segment[], format: ExportFormat, baseName: string, rules?: SubtitleRules) {
   const [build, mime] = builders[format]
-  downloadBlob(new Blob([build(segments)], { type: `${mime};charset=utf-8` }), `${stripExt(baseName)}.${format}`)
+  downloadBlob(new Blob([build(segments, rules)], { type: `${mime};charset=utf-8` }), `${stripExt(baseName)}.${format}`)
 }
 
 export const stripExt = (name: string) => name.replace(/\.[^.]+$/, '')

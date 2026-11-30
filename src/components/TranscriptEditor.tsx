@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { formatClock } from '../lib/export'
 import { newId } from '../lib/segments'
+import type { Issue } from '../lib/rules'
 import type { Segment } from '../lib/types'
 
 export interface EditorActions {
@@ -21,11 +22,12 @@ interface Props {
   segments: Segment[]
   activeId: string | null
   follow: boolean
+  issues: Map<string, Issue[]>
 }
 
 type Focus = { id: string; offset: number }
 
-export function TranscriptEditor({ segments, activeId, follow, actions }: Props) {
+export function TranscriptEditor({ segments, activeId, follow, actions, issues }: Props) {
   const listRef = useRef<HTMLOListElement>(null)
   const pendingFocus = useRef<Focus | null>(null)
   const setFocus = useCallback((f: Focus) => void (pendingFocus.current = f), [])
@@ -56,6 +58,7 @@ export function TranscriptEditor({ segments, activeId, follow, actions }: Props)
           prev={segments[i - 1]}
           isLast={i === segments.length - 1}
           active={s.id === activeId}
+          issue={issues.get(s.id)?.map((x) => x.message).join('\n')}
           actions={actions}
           setFocus={setFocus}
         />
@@ -69,6 +72,7 @@ const Row = memo(function Row({
   prev,
   isLast,
   active,
+  issue,
   actions,
   setFocus,
 }: {
@@ -76,15 +80,22 @@ const Row = memo(function Row({
   prev?: Segment
   isLast: boolean
   active: boolean
+  /** Rule problems, one per line of text. */
+  issue?: string
   actions: EditorActions
   setFocus: (f: Focus) => void
 }) {
   const id = segment.id
   return (
-    <li className={active ? 'seg active' : 'seg'} data-id={id}>
+    <li className={`seg${active ? ' active' : ''}${issue ? ' has-issue' : ''}`} data-id={id}>
       <button className="ts" onClick={() => actions.onSeek(segment.start)} title={`Play from here (${formatClock(segment.start)}–${formatClock(segment.end)})`}>
         {formatClock(segment.start)}
       </button>
+      {issue && (
+        <span className="issue" title={issue} aria-label={issue}>
+          !
+        </span>
+      )}
       <div
         // Remount when the text changes from outside (undo, split, merge) so
         // the DOM never holds stale edits.

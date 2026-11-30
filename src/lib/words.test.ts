@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_RULES, type Word } from './types'
 import { groupWords, joinWords, retextWords, wordsFromChunks } from './words'
+import { wrapLines } from './wrap'
 
 /** Words spaced 0.3 s apart, 0.25 s long, starting at t0. */
 function words(text: string, t0 = 0, step = 0.3): Word[] {
@@ -44,6 +45,14 @@ describe('groupWords', () => {
     expect(segs[0].text).toBe('we went to the shop,')
     for (const s of segs) expect(s.text.length).toBeLessThanOrEqual(20)
     expect(segs.map((s) => s.text).join(' ')).toBe('we went to the shop, then we walked all the way home')
+  })
+
+  it('never makes a line that cannot wrap into the allowed lines', () => {
+    // 84 characters, but no space falls at 42, so it needs 3 lines of 42.
+    const text = 'You uploaded a recording to a server, waited, and hoped the company on the other end'
+    const segs = groupWords(words(text, 0, 0.2), DEFAULT_RULES)
+    expect(segs.length).toBeGreaterThan(1)
+    for (const s of segs) expect(wrapLines(s.text, 42, 2).length).toBeLessThanOrEqual(2)
   })
 
   it('keeps lines within the duration limit', () => {

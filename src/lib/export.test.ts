@@ -45,3 +45,13 @@ describe('exports', () => {
     )
   })
 })
+
+describe('line wrapping with rules', () => {
+  it('breaks long cues into balanced lines in SRT and VTT', () => {
+    const segs = [{ id: 'a', start: 0, end: 4, text: 'You uploaded a recording to a server, waited, and hoped the company' }]
+    const rules = { maxCharsPerLine: 42, maxLines: 2, minDuration: 1, maxDuration: 7, maxCps: 20 }
+    expect(toSrt(segs, rules)).toContain('a server,\nwaited')
+    expect(toVtt(segs, rules)).toContain('a server,\nwaited')
+    expect(toTxt(segs)).toContain('a server, waited')
+  })
+})

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BurnButton } from './components/BurnButton'
 import { Dropzone } from './components/Dropzone'
+import { RulesPanel } from './components/RulesPanel'
 import { TranscriptEditor, type EditorActions } from './components/TranscriptEditor'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
 import { History, mergeWithNext, remove, setText, splitAt } from './lib/edit'
+import { checkAll, fixSegments } from './lib/rules'
 import { downloadExport, formatClock, toVtt, type ExportFormat } from './lib/export'
 import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
 import { newId } from './lib/segments'
 import { Transcriber } from './lib/transcriber'
-import { DEFAULT_RULES, type ModelTier, type Project, type Segment } from './lib/types'
+import { DEFAULT_RULES, type ModelTier, type Project, type Segment, type SubtitleRules } from './lib/types'
 
 type Phase = 'idle' | 'decoding' | 'loading' | 'finding' | 'transcribing' | 'done' | 'cancelled' | 'error'
 
@@ -281,10 +283,25 @@ export default function App() {
 
   // Live caption preview on the video, regenerated as the transcript changes.
   const vttUrl = useMemo(
-    () => (project ? URL.createObjectURL(new Blob([toVtt(project.segments)], { type: 'text/vtt' })) : null),
-    [project?.segments], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (project ? URL.createObjectURL(new Blob([toVtt(project.segments, project.rules ?? DEFAULT_RULES)], { type: 'text/vtt' })) : null),
+    [project?.segments, project?.rules], // eslint-disable-line react-hooks/exhaustive-deps
   )
   useEffect(() => () => void (vttUrl && URL.revokeObjectURL(vttUrl)), [vttUrl])
+
+  const rules = project?.rules ?? DEFAULT_RULES
+  const issues = useMemo(() => checkAll(project?.segments ?? [], rules), [project?.segments, rules])
+  const setRules = (r: SubtitleRules) => setProject((cur) => (cur ? { ...cur, rules: r, updatedAt: Date.now() } : cur))
+  const nextIssue = () => {
+    const rows = document.querySelectorAll<HTMLElement>('.seg.has-issue')
+    if (!rows.length) return
+    // The first flagged line below the one currently in view.
+    const editor = document.querySelector('.editor')
+    const top = editor?.getBoundingClientRect().top ?? 0
+    const next = [...rows].find((r) => r.getBoundingClientRect().top > top + 40) ?? rows[0]
+    next.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    next.classList.add('flash')
+    setTimeout(() => next.classList.remove('flash'), 900)
+  }
 
   const activeId = useMemo(() => findActive(project?.segments ?? [], currentTime), [project?.segments, currentTime])
   const isVideo = project?.mediaType.startsWith('video') ?? false
@@ -389,7 +406,7 @@ export default function App() {
               <div className="exports">
                 <span className="muted small">Export</span>
                 {(['srt', 'vtt', 'txt'] as ExportFormat[]).map((f) => (
-                  <button key={f} disabled={project.segments.length === 0} onClick={() => downloadExport(project.segments, f, project.name)}>
+                  <button key={f} disabled={project.segments.length === 0} onClick={() => downloadExport(project.segments, f, project.name, rules)}>
                     {f.toUpperCase()}
                   </button>
                 ))}
@@ -406,13 +423,21 @@ export default function App() {
                   <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow playback
                 </label>
               </div>
+              <RulesPanel
+                rules={rules}
+                issueCount={issues.size}
+                disabled={busy}
+                onChange={setRules}
+                onFix={() => edit((segs) => fixSegments(segs, rules, project.duration))}
+                onNext={nextIssue}
+              />
               <p className="muted small hint">Enter splits a line at the cursor · Backspace at the start joins it to the line above</p>
             </div>
             <div className="editor">
               {project.segments.length === 0 ? (
                 <p className="muted empty">{busy ? 'Text will appear here as it is transcribed…' : 'No speech found.'}</p>
               ) : (
-                <TranscriptEditor segments={project.segments} activeId={activeId} follow={follow} actions={editorActions} />
+                <TranscriptEditor segments={project.segments} activeId={activeId} follow={follow} actions={editorActions} issues={issues} />
               )}
             </div>
           </section>

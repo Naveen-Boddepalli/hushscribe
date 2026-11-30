@@ -1,5 +1,6 @@
 import { newId, type RawChunk } from './segments'
 import type { Segment, SubtitleRules, Word } from './types'
+import { fitsLines } from './wrap'
 
 /** Whisper word chunks → words on the file's timeline (seconds). */
 export function wordsFromChunks(raw: RawChunk[], offset: number, chunkEnd: number): Word[] {
@@ -29,14 +30,14 @@ export function makeSegment(words: Word[]): Segment {
  * a comma in the last two thirds of the line when it must break mid-sentence).
  */
 export function groupWords(words: Word[], rules: SubtitleRules, pauseSeconds = 0.8): Segment[] {
-  const maxChars = rules.maxCharsPerLine * rules.maxLines
   const out: Segment[] = []
   let cur: Word[] = []
 
   for (const w of words) {
     if (cur.length) {
       const prev = cur[cur.length - 1]
-      const tooLong = joinWords([...cur, w]).length > maxChars || w.end - cur[0].start > rules.maxDuration
+      const tooLong =
+        !fitsLines(joinWords([...cur, w]), rules.maxCharsPerLine, rules.maxLines) || w.end - cur[0].start > rules.maxDuration
       if (endsSentence(prev.text) || w.start - prev.end >= pauseSeconds) {
         out.push(makeSegment(cur))
         cur = []
