@@ -57,6 +57,17 @@ export default function App() {
     return () => clearTimeout(t)
   }, [project, refreshList])
 
+  // Save straight away if the tab is hidden or closed before the debounce fires.
+  const latest = useRef(project)
+  latest.current = project
+  useEffect(() => {
+    const flush = () => {
+      if (document.visibilityState === 'hidden' && latest.current) void saveProject(latest.current)
+    }
+    document.addEventListener('visibilitychange', flush)
+    return () => document.removeEventListener('visibilitychange', flush)
+  }, [])
+
   const model = device && tier ? modelFor(tier, device) : null
   const busy = job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'transcribing'
 

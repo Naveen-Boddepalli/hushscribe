@@ -32,11 +32,24 @@ async function load(model: ModelChoice) {
   await asr?.dispose()
   asr = null
   const t0 = performance.now()
+  // progress_total's own total also counts files for other dtypes that are
+  // never fetched (e.g. a 2.5 GB fp32 encoder), so sum only the files we load.
+  const fetching = new Set<string>()
   asr = (await pipeline('automatic-speech-recognition', model.repo, {
     device: model.device,
     dtype: model.dtype as never,
     progress_callback: (p) => {
-      if (p.status === 'progress_total') post({ type: 'download', loaded: p.loaded, total: p.total })
+      if (p.status === 'initiate') fetching.add(p.file)
+      else if (p.status === 'progress_total') {
+        let loaded = 0
+        let total = 0
+        for (const [file, f] of Object.entries(p.files)) {
+          if (!fetching.has(file)) continue
+          loaded += f.loaded
+          total += f.total
+        }
+        post({ type: 'download', loaded, total })
+      }
     },
   })) as AutomaticSpeechRecognitionPipeline
   loadedKey = key
