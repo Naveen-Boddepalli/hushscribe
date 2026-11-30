@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BurnButton } from './components/BurnButton'
 import { Dropzone } from './components/Dropzone'
+import { FindBar } from './components/FindBar'
 import { RulesPanel } from './components/RulesPanel'
 import { Timeline } from './components/Timeline'
 import { TranscriptEditor, type EditorActions } from './components/TranscriptEditor'
+import { useKaraoke } from './components/useKaraoke'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
 import { History, mergeWithNext, moveBy, remove, setText, setTimes, splitAt } from './lib/edit'
 import { computePeaks } from './lib/peaks'
+import { replaceAll, replaceAt } from './lib/find'
 import { checkAll, fixSegments } from './lib/rules'
 import { downloadExport, formatClock, toVtt, type ExportFormat } from './lib/export'
 import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
@@ -38,6 +41,7 @@ interface Job {
 }
 
 const transcriber = new Transcriber()
+const NO_SEGMENTS: Segment[] = []
 const TIERS: ModelTier[] = ['fast', 'balanced', 'best']
 
 const storedSetting = (key: string) => localStorage.getItem(`hushscribe.${key}`)
@@ -53,6 +57,8 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(0)
   const [follow, setFollow] = useState(true)
   const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null)
+  const editorRef = useRef<HTMLDivElement>(null)
+  const [findOpen, setFindOpen] = useState(false)
 
   useEffect(() => {
     void detectDevice().then((info) => {
@@ -256,6 +262,11 @@ export default function App() {
   // Undo/redo shortcuts when not typing in a field (a line handles its own).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && latest.current) {
+        e.preventDefault()
+        setFindOpen(true)
+        return
+      }
       const t = e.target as HTMLElement
       if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
       if (!(e.metaKey || e.ctrlKey)) return
@@ -344,6 +355,20 @@ export default function App() {
     [edit],
   )
   const issueIds = useMemo(() => new Set(issues.keys()), [issues])
+  useKaraoke(mediaRef, project?.segments ?? NO_SEGMENTS, editorRef)
+
+  const replaceOne = useCallback(
+    (id: string, offset: number, length: number, text: string) => edit((segs) => replaceAt(segs, id, offset, length, text)),
+    [edit],
+  )
+  const replaceEvery = useCallback(
+    (query: string, text: string, matchCase: boolean) => {
+      const count = latest.current ? replaceAll(latest.current.segments, query, text, matchCase).count : 0
+      if (count) edit((segs) => replaceAll(segs, query, text, matchCase).segments)
+      return count
+    },
+    [edit],
+  )
 
   const activeId = useMemo(() => findActive(project?.segments ?? [], currentTime), [project?.segments, currentTime])
   const isVideo = project?.mediaType.startsWith('video') ?? false
@@ -461,6 +486,9 @@ export default function App() {
                 <button onClick={() => undoRedo('redo')} disabled={!canRedo} title="Redo (⇧⌘Z / Ctrl+Y)">
                   Redo
                 </button>
+                <button onClick={() => setFindOpen(true)} title="Find and replace (⌘F / Ctrl+F)">
+                  Find
+                </button>
                 <label className="follow small">
                   <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow playback
                 </label>
@@ -486,7 +514,10 @@ export default function App() {
               onSeek={seekOnly}
               onRetime={retime}
             />
-            <div className="editor">
+            <div className="editor" ref={editorRef}>
+              {findOpen && (
+                <FindBar segments={project.segments} onReplaceOne={replaceOne} onReplaceAll={replaceEvery} onClose={() => setFindOpen(false)} />
+              )}
               {project.segments.length === 0 ? (
                 <p className="muted empty">{busy ? 'Text will appear here as it is transcribed…' : 'No speech found.'}</p>
               ) : (

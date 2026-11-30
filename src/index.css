@@ -190,3 +190,15 @@ button.link { border: 0; background: none; color: var(--muted); text-decoration:
 .tl-handle { flex: none; width: 7px; align-self: stretch; cursor: ew-resize; }
 .tl-handle:hover, .tl-seg.dragging .tl-handle { background: color-mix(in srgb, var(--accent) 50%, transparent); }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--err); pointer-events: none; }
+::highlight(karaoke) { background-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+::highlight(find) { background-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+::highlight(find-current) { background-color: var(--warn); color: #fff; }
+.find-bar {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  padding: 8px; margin: 0 -8px 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+}
+.find-bar input:not([type]) { flex: 1 1 120px; min-width: 100px; }
+.find-bar button { padding: 2px 8px; }
+.find-count { min-width: 64px; }
+.find-case { display: flex; align-items: center; gap: 2px; }
+.find-close { margin-left: auto; border: 0; background: none; font-size: 16px; }
