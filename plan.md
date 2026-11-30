@@ -226,19 +226,29 @@ Always show the download size before fetching, and allow cancelling.
 - [x] Silero VAD chunking (`onnx-community/silero-vad`, 2.2 MB, WASM in the ASR worker). Speech regions are grouped into ≤28 s chunks and silence is never sent to Whisper. Batched as 16 parallel streams: ~1.1 s for a 4:39 file. The energy splitter remains as a fallback if the VAD model can't load
 - [x] Stream partial results into a transcript view (click a time to seek, edit inline, live captions on video)
 - [x] SRT, VTT and TXT export (unit tested)
-- [ ] Measure on 3 devices and write the numbers into this plan (1 of 3 done)
+- [ ] Measure on 3 devices and write the numbers into this plan (1 of 3 done: all three tiers on the Mac below; the other two need the deployed site and real hardware)
 - [x] Caption spike: WebCodecs re-encode with captions drawn into every frame (Mediabunny for demux/encode/mux, one shared canvas renderer in `src/lib/captions.ts`). A 60 s 1080×1920 30 fps video exports in **~9 s** on the Mac (M3 target: under 60 s). Output is H.264 High + AAC copied through, durations match. Shipped as a beta "MP4 with captions" export on video projects
 
 **Also done beyond the list:** projects saved in IndexedDB and restored on reload, resume after stop or crash, language auto-detection, repeated-line hallucination filter, offline PWA (service worker + manifest), model picker with real download sizes.
 
 ### Measurements so far
 
-| Device | Model | Download | Speed |
-| --- | --- | --- | --- |
-| Mac (16 GB, Chrome-based, WebGPU with shader-f16) | large-v3-turbo q4f16 | 566 MB | ~4.2× real time (4:39 clip in ~67 s), browser pane hidden so possibly throttled |
-| same | whisper-base (fp32 encoder, q4 decoder) | 209 MB | ~5.5× real time on the same 4:39 clip |
+Device 1: Mac (16 GB, Chrome-based, WebGPU with shader-f16). Clip: 4:39 of clean synthetic English speech (macOS `say`), with Silero VAD chunking, measured 2026-11-30. Speed counts transcription only, after the model has loaded. The browser pane was hidden during the runs, so these may be throttled lower bounds.
 
-Turbo at ~4× is below the 10× estimate in §1. Base being barely faster than turbo suggests the hidden tab was throttled, or per-chunk overhead dominates; re-measure in a focused, visible tab before changing the claim.
+| Model | Download | Speed | WER on the clip |
+| --- | --- | --- | --- |
+| Fast: whisper-base (fp32 encoder, q4 decoder) | 209 MB | **11.4×** real time (4:39 in 24 s) | 0.5% |
+| Balanced: whisper-small (q4) | 302 MB | **5.6×** (4:39 in 50 s) | 0.0% |
+| Best: large-v3-turbo (q4f16) | 566 MB | **4.8×** (4:39 in 58 s) | 0.1% |
+
+| Other steps (same Mac) | Time |
+| --- | --- |
+| Silero VAD, batched 16 streams | ~1.1 s for 4:39 (≈15 s per hour of audio) |
+| Burned-in captions, 60 s 1080×1920 30 fps H.264 | ~9 s |
+
+Turbo at ~5× is still below the 10× estimate in §1; re-measure in a focused, visible tab before changing that claim. Clean TTS audio makes every model look perfect, so WER on real recordings (noise, accents, crosstalk) is still unmeasured.
+
+**Devices 2 and 3 still to do** (a Windows laptop with integrated GPU and an Android phone, per the M0 milestone in §6). They need the deployed site: open it, transcribe the same clip, and copy the speed line the app shows when it finishes ("4:39 of audio in 0:58 (4.8× real time) · model on WebGPU").
 
 ### Findings
 
