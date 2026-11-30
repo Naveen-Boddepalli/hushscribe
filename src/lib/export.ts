@@ -1,0 +1,65 @@
+import type { Segment } from './types'
+
+/** 3723.5 → "01:02:03,500" (SRT) or "01:02:03.500" (VTT). */
+export function formatTimestamp(seconds: number, separator: ',' | '.'): string {
+  const totalMs = Math.max(0, Math.round(seconds * 1000))
+  const ms = totalMs % 1000
+  const totalS = Math.floor(totalMs / 1000)
+  const s = totalS % 60
+  const m = Math.floor(totalS / 60) % 60
+  const h = Math.floor(totalS / 3600)
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+  return `${pad(h)}:${pad(m)}:${pad(s)}${separator}${pad(ms, 3)}`
+}
+
+/** Short clock for the UI: 75 → "1:15", 3723 → "1:02:03". */
+export function formatClock(seconds: number): string {
+  const t = Math.max(0, Math.floor(seconds))
+  const s = t % 60
+  const m = Math.floor(t / 60) % 60
+  const h = Math.floor(t / 3600)
+  const ss = String(s).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
+}
+
+const cues = (segments: Segment[]) =>
+  segments.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.text.length > 0)
+
+export function toTxt(segments: Segment[]): string {
+  return cues(segments).map((s) => s.text).join('\n') + '\n'
+}
+
+export function toSrt(segments: Segment[]): string {
+  return cues(segments)
+    .map(
+      (s, i) =>
+        `${i + 1}\n${formatTimestamp(s.start, ',')} --> ${formatTimestamp(s.end, ',')}\n${s.text}\n`,
+    )
+    .join('\n')
+}
+
+export function toVtt(segments: Segment[]): string {
+  const body = cues(segments)
+    .map((s) => `${formatTimestamp(s.start, '.')} --> ${formatTimestamp(s.end, '.')}\n${s.text}\n`)
+    .join('\n')
+  return `WEBVTT\n\n${body}`
+}
+
+export type ExportFormat = 'txt' | 'srt' | 'vtt'
+
+const builders: Record<ExportFormat, [(s: Segment[]) => string, string]> = {
+  txt: [toTxt, 'text/plain'],
+  srt: [toSrt, 'application/x-subrip'],
+  vtt: [toVtt, 'text/vtt'],
+}
+
+export function downloadExport(segments: Segment[], format: ExportFormat, baseName: string) {
+  const [build, mime] = builders[format]
+  const blob = new Blob([build(segments)], { type: `${mime};charset=utf-8` })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${baseName.replace(/\.[^.]+$/, '')}.${format}`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
