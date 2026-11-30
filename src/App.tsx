@@ -8,7 +8,7 @@ import { downloadExport, formatClock, toVtt, type ExportFormat } from './lib/exp
 import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
 import { newId } from './lib/segments'
 import { Transcriber } from './lib/transcriber'
-import type { ModelTier, Project, Segment } from './lib/types'
+import { DEFAULT_RULES, type ModelTier, type Project, type Segment } from './lib/types'
 
 type Phase = 'idle' | 'decoding' | 'loading' | 'finding' | 'transcribing' | 'done' | 'cancelled' | 'error'
 
@@ -116,6 +116,7 @@ export default function App() {
           // Reuse an earlier detection so a resumed job stays in one language.
           language: p.language === 'auto' ? (p.detectedLanguage ?? 'auto') : p.language,
           lastSegment: p.segments.at(-1),
+          rules: p.rules ?? DEFAULT_RULES,
           onLanguage: (code) => setProject((cur) => (cur?.id === p.id ? { ...cur, detectedLanguage: code } : cur)),
           onSegments: (segs, audioDone) => {
             setJob((j) => ({ ...j, lastUpdate: performance.now() }))

@@ -8,22 +8,6 @@ export interface RawChunk {
   text: string
 }
 
-/**
- * Turn Whisper's per-chunk output into segments on the file's timeline.
- * `offset` and `chunkEnd` are in seconds.
- */
-export function toSegments(raw: RawChunk[], offset: number, chunkEnd: number): Segment[] {
-  const out: Segment[] = []
-  for (const r of raw) {
-    const text = r.text.trim()
-    if (!text) continue
-    const start = Math.min(chunkEnd, offset + (r.timestamp[0] ?? 0))
-    const end = Math.min(chunkEnd, offset + (r.timestamp[1] ?? chunkEnd - offset))
-    out.push({ id: newId(), start, end: Math.max(start, end), text })
-  }
-  return out
-}
-
 const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 /**

@@ -1,5 +1,5 @@
 import type { ModelChoice } from './models'
-import type { Segment } from './types'
+import type { Segment, SubtitleRules } from './types'
 import type { ChunkMethod, FromWorker, ToWorker } from '../workers/protocol'
 
 interface RunOptions {
@@ -7,6 +7,7 @@ interface RunOptions {
   fromSeconds: number
   language: string
   lastSegment?: Segment
+  rules: SubtitleRules
   onSegments: (segments: Segment[], audioDone: number, chunkIndex: number) => void
   onLanguage?: (code: string) => void
   onVad?: (progress: number) => void
@@ -68,6 +69,7 @@ export class Transcriber {
           fromSeconds: opts.fromSeconds,
           language: opts.language,
           lastSegment: opts.lastSegment,
+          rules: opts.rules,
         },
         [audio.buffer],
       )

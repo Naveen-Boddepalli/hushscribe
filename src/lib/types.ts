@@ -1,9 +1,37 @@
+/** One word with times in seconds. `text` keeps Whisper's leading space, if any. */
+export interface Word {
+  text: string
+  start: number
+  end: number
+}
+
 /** One line of transcript with times in seconds. */
 export interface Segment {
   id: string
   start: number
   end: number
   text: string
+  /** Word timings, when the model produced them. Kept in step with `text`. */
+  words?: Word[]
+}
+
+/** Readability rules for subtitle lines. */
+export interface SubtitleRules {
+  maxCharsPerLine: number
+  maxLines: number
+  /** Seconds. */
+  minDuration: number
+  maxDuration: number
+  /** Characters per second above which a line is hard to read. */
+  maxCps: number
+}
+
+export const DEFAULT_RULES: SubtitleRules = {
+  maxCharsPerLine: 42,
+  maxLines: 2,
+  minDuration: 1,
+  maxDuration: 7,
+  maxCps: 20,
 }
 
 export type ModelTier = 'fast' | 'balanced' | 'best'
@@ -28,4 +56,6 @@ export interface Project {
   processedSeconds: number
   /** True once transcription ran to the end. */
   complete: boolean
+  /** Per-project subtitle rules; DEFAULT_RULES when unset. */
+  rules?: SubtitleRules
 }

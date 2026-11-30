@@ -1,4 +1,4 @@
-import type { Segment } from '../lib/types'
+import type { Segment, SubtitleRules } from '../lib/types'
 import type { ModelChoice } from '../lib/models'
 
 export type ChunkMethod = 'silero' | 'energy'
@@ -13,6 +13,7 @@ export type ToWorker =
       fromSeconds: number
       language: string
       lastSegment?: Segment
+      rules: SubtitleRules
     }
   | { type: 'cancel'; jobId: number }
 

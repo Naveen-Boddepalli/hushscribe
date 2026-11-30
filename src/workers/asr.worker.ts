@@ -2,7 +2,8 @@
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
 import { SAMPLE_RATE } from '../lib/audio'
 import { detectLanguage } from '../lib/language'
-import { dropRepeats, toSegments, type RawChunk } from '../lib/segments'
+import { dropRepeats, type RawChunk } from '../lib/segments'
+import { groupWords, wordsFromChunks } from '../lib/words'
 import type { ModelChoice } from '../lib/models'
 import { chunkAudio, type Chunk } from '../lib/chunk'
 import { chunkBySpeech } from '../lib/vad'
@@ -112,13 +113,13 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
     const offset = c.start / SAMPLE_RATE
     const end = c.end / SAMPLE_RATE
     const out = await asr(audio.subarray(c.start, c.end), {
-      return_timestamps: true,
+      return_timestamps: 'word',
       task: 'transcribe',
       language,
     })
     const result = Array.isArray(out) ? out[0] : out
     const raw = (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]
-    const segments = dropRepeats(toSegments(raw, offset, end), last)
+    const segments = dropRepeats(groupWords(wordsFromChunks(raw, offset, end), msg.rules), last)
     if (segments.length) last = segments[segments.length - 1]
     post({ type: 'segments', jobId, segments, chunkIndex: i, audioDone: end })
   }
