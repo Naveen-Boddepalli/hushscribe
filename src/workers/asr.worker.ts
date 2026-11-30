@@ -1,0 +1,86 @@
+/// <reference lib="webworker" />
+import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
+import { SAMPLE_RATE } from '../lib/audio'
+import { dropRepeats, toSegments, type RawChunk } from '../lib/segments'
+import type { ModelChoice } from '../lib/models'
+import type { FromWorker, ToWorker } from './protocol'
+
+declare const self: DedicatedWorkerGlobalScope
+
+// Self-hosted ONNX Runtime (see scripts/copy-ort.mjs): no third-party CDN.
+const ortBase = new URL('/ort/', self.location.origin).href
+if (env.backends.onnx.wasm) {
+  env.backends.onnx.wasm.wasmPaths = {
+    mjs: `${ortBase}ort-wasm-simd-threaded.asyncify.mjs`,
+    wasm: `${ortBase}ort-wasm-simd-threaded.asyncify.wasm`,
+  }
+}
+env.allowLocalModels = false
+
+let asr: AutomaticSpeechRecognitionPipeline | null = null
+let loadedKey = ''
+const cancelled = new Set<number>()
+
+const post = (msg: FromWorker, transfer: Transferable[] = []) => self.postMessage(msg, transfer)
+
+async function load(model: ModelChoice) {
+  const key = `${model.repo}|${model.device}|${JSON.stringify(model.dtype)}`
+  if (asr && loadedKey === key) {
+    post({ type: 'ready', device: model.device, loadMs: 0 })
+    return
+  }
+  await asr?.dispose()
+  asr = null
+  const t0 = performance.now()
+  asr = (await pipeline('automatic-speech-recognition', model.repo, {
+    device: model.device,
+    dtype: model.dtype as never,
+    progress_callback: (p) => {
+      if (p.status === 'progress_total') post({ type: 'download', loaded: p.loaded, total: p.total })
+    },
+  })) as AutomaticSpeechRecognitionPipeline
+  loadedKey = key
+  post({ type: 'ready', device: model.device, loadMs: performance.now() - t0 })
+}
+
+async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
+  if (!asr) throw new Error('Model not loaded')
+  const { jobId, audio, chunks, language } = msg
+  let last = msg.lastSegment
+  for (let i = msg.fromChunk; i < chunks.length; i++) {
+    if (cancelled.has(jobId)) {
+      cancelled.delete(jobId)
+      post({ type: 'done', jobId, cancelled: true })
+      return
+    }
+    const c = chunks[i]
+    const offset = c.start / SAMPLE_RATE
+    const end = c.end / SAMPLE_RATE
+    let segments: ReturnType<typeof toSegments> = []
+    if (!c.silent) {
+      const out = await asr(audio.subarray(c.start, c.end), {
+        return_timestamps: true,
+        task: 'transcribe',
+        ...(language === 'auto' ? {} : { language }),
+      })
+      const result = Array.isArray(out) ? out[0] : out
+      const raw = (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]
+      segments = dropRepeats(toSegments(raw, offset, end), last)
+      if (segments.length) last = segments[segments.length - 1]
+    }
+    post({ type: 'segments', jobId, segments, chunkIndex: i, audioDone: end })
+  }
+  post({ type: 'done', jobId, cancelled: false })
+}
+
+self.onmessage = async (e: MessageEvent<ToWorker>) => {
+  const msg = e.data
+  try {
+    if (msg.type === 'load') await load(msg.model)
+    else if (msg.type === 'transcribe') await transcribe(msg)
+    else if (msg.type === 'cancel') cancelled.add(msg.jobId)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    post({ type: 'error', message, jobId: msg.type === 'transcribe' ? msg.jobId : undefined })
+  }
+}

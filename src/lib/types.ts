@@ -21,6 +21,8 @@ export interface Project {
   language: string
   tier: ModelTier
   segments: Segment[]
+  /** Seconds of audio transcribed so far; lets an interrupted job resume. */
+  processedSeconds: number
   /** True once transcription ran to the end. */
   complete: boolean
 }

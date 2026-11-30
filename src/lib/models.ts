@@ -1,0 +1,90 @@
+import type { Device, ModelTier } from './types'
+
+export interface ModelChoice {
+  tier: ModelTier
+  label: string
+  repo: string
+  device: Device
+  dtype: Record<string, string>
+  /** Approximate download in MB for this device + dtype. */
+  sizeMb: number
+}
+
+export interface DeviceInfo {
+  webgpu: boolean
+  shaderF16: boolean
+  memoryGb: number | null
+}
+
+export async function detectDevice(): Promise<DeviceInfo> {
+  const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? null
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<GPUAdapterLike | null> } }).gpu
+  if (!gpu) return { webgpu: false, shaderF16: false, memoryGb }
+  try {
+    const adapter = await gpu.requestAdapter()
+    if (!adapter) return { webgpu: false, shaderF16: false, memoryGb }
+    return { webgpu: true, shaderF16: adapter.features.has('shader-f16'), memoryGb }
+  } catch {
+    return { webgpu: false, shaderF16: false, memoryGb }
+  }
+}
+
+interface GPUAdapterLike {
+  features: { has(name: string): boolean }
+}
+
+/** File sizes (MB) from the onnx-community repos on Hugging Face. */
+export function modelFor(tier: ModelTier, info: DeviceInfo): ModelChoice {
+  const gpu = info.webgpu
+  switch (tier) {
+    case 'fast':
+      return gpu
+        ? { tier, label: 'Fast (Whisper base)', repo: 'onnx-community/whisper-base', device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, sizeMb: 206 }
+        : { tier, label: 'Fast (Whisper base)', repo: 'onnx-community/whisper-base', device: 'wasm', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, sizeMb: 77 }
+    case 'balanced':
+      return gpu
+        ? { tier, label: 'Balanced (Whisper small)', repo: 'onnx-community/whisper-small', device: 'webgpu', dtype: { encoder_model: 'q4', decoder_model_merged: 'q4' }, sizeMb: 299 }
+        : { tier, label: 'Balanced (Whisper small)', repo: 'onnx-community/whisper-small', device: 'wasm', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, sizeMb: 249 }
+    case 'best':
+      if (gpu && info.shaderF16)
+        return { tier, label: 'Best (Whisper large-v3 turbo)', repo: 'onnx-community/whisper-large-v3-turbo', device: 'webgpu', dtype: { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' }, sizeMb: 564 }
+      if (gpu)
+        return { tier, label: 'Best (Whisper large-v3 turbo)', repo: 'onnx-community/whisper-large-v3-turbo', device: 'webgpu', dtype: { encoder_model: 'q4', decoder_model_merged: 'q4' }, sizeMb: 759 }
+      return { tier, label: 'Best (Whisper large-v3 turbo)', repo: 'onnx-community/whisper-large-v3-turbo', device: 'wasm', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, sizeMb: 1085 }
+  }
+}
+
+/** §5 auto-pick: WebGPU + ≥8 GB → best, WebGPU → balanced, otherwise fast. */
+export function defaultTier(info: DeviceInfo): ModelTier {
+  if (!info.webgpu) return 'fast'
+  // deviceMemory is Chromium-only and capped at 8; treat unknown as capable.
+  if (info.memoryGb === null || info.memoryGb >= 8) return 'best'
+  return 'balanced'
+}
+
+export const LANGUAGES: [code: string, name: string][] = [
+  ['auto', 'Detect automatically'],
+  ['en', 'English'],
+  ['hi', 'Hindi'],
+  ['te', 'Telugu'],
+  ['ta', 'Tamil'],
+  ['bn', 'Bengali'],
+  ['mr', 'Marathi'],
+  ['ur', 'Urdu'],
+  ['es', 'Spanish'],
+  ['fr', 'French'],
+  ['de', 'German'],
+  ['it', 'Italian'],
+  ['pt', 'Portuguese'],
+  ['nl', 'Dutch'],
+  ['ru', 'Russian'],
+  ['uk', 'Ukrainian'],
+  ['pl', 'Polish'],
+  ['tr', 'Turkish'],
+  ['ar', 'Arabic'],
+  ['zh', 'Chinese'],
+  ['ja', 'Japanese'],
+  ['ko', 'Korean'],
+  ['id', 'Indonesian'],
+  ['vi', 'Vietnamese'],
+]

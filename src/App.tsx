@@ -1,122 +1,349 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Dropzone } from './components/Dropzone'
+import { TranscriptEditor } from './components/TranscriptEditor'
+import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
+import { chunkAudio } from './lib/chunk'
+import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
+import { downloadExport, formatClock, toVtt, type ExportFormat } from './lib/export'
+import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
+import { newId } from './lib/segments'
+import { Transcriber } from './lib/transcriber'
+import type { ModelTier, Project, Segment } from './lib/types'
 
-function App() {
-  const [count, setCount] = useState(0)
+type Phase = 'idle' | 'decoding' | 'loading' | 'transcribing' | 'done' | 'cancelled' | 'error'
+
+interface Job {
+  phase: Phase
+  projectId: string | null
+  download?: { loaded: number; total: number }
+  /** Wall-clock start of transcription and the audio position it started from. */
+  startedAt?: number
+  startedFrom?: number
+  error?: string
+}
+
+const transcriber = new Transcriber()
+const TIERS: ModelTier[] = ['fast', 'balanced', 'best']
+
+const storedSetting = (key: string) => localStorage.getItem(`hushscribe.${key}`)
+const storeSetting = (key: string, v: string) => localStorage.setItem(`hushscribe.${key}`, v)
+
+export default function App() {
+  const [device, setDevice] = useState<DeviceInfo | null>(null)
+  const [tier, setTier] = useState<ModelTier | null>(storedSetting('tier') as ModelTier | null)
+  const [language, setLanguage] = useState(storedSetting('language') ?? 'auto')
+  const [projects, setProjects] = useState<ProjectSummary[]>([])
+  const [project, setProject] = useState<Project | null>(null)
+  const [job, setJob] = useState<Job>({ phase: 'idle', projectId: null })
+  const [currentTime, setCurrentTime] = useState(0)
+  const [follow, setFollow] = useState(true)
+  const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null)
+
+  useEffect(() => {
+    void detectDevice().then((info) => {
+      setDevice(info)
+      setTier((t) => t ?? defaultTier(info))
+    })
+    void listProjects().then(setProjects)
+    requestPersistence()
+  }, [])
+
+  const refreshList = useCallback(() => void listProjects().then(setProjects), [])
+
+  // Persist the open project shortly after every change (new segments or edits).
+  useEffect(() => {
+    if (!project) return
+    const t = setTimeout(() => void saveProject(project).then(refreshList), 400)
+    return () => clearTimeout(t)
+  }, [project, refreshList])
+
+  const model = device && tier ? modelFor(tier, device) : null
+  const busy = job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'transcribing'
+
+  const runJob = useCallback(
+    async (p: Project) => {
+      if (!device || !tier) return
+      const choice = modelFor(p.tier, device)
+      setJob({ phase: 'decoding', projectId: p.id })
+      try {
+        const audio = await decodeToMono16k(p.media)
+        const duration = audio.length / SAMPLE_RATE
+        setProject((cur) => (cur?.id === p.id ? { ...cur, duration } : cur))
+        const chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE })
+        const fromChunk = Math.max(0, chunks.findIndex((c) => c.end / SAMPLE_RATE > p.processedSeconds + 0.01))
+
+        setJob({ phase: 'loading', projectId: p.id })
+        await transcriber.load(choice, (loaded, total) =>
+          setJob((j) => ({ ...j, download: { loaded, total } })),
+        )
+
+        setJob({ phase: 'transcribing', projectId: p.id, startedAt: performance.now(), startedFrom: p.processedSeconds })
+        const { cancelled } = await transcriber.run({
+          audio,
+          chunks,
+          fromChunk,
+          language: p.language,
+          lastSegment: p.segments.at(-1),
+          onSegments: (segs, audioDone) =>
+            setProject((cur) =>
+              cur?.id === p.id
+                ? { ...cur, segments: [...cur.segments, ...segs], processedSeconds: audioDone, updatedAt: Date.now() }
+                : cur,
+            ),
+        })
+        if (!cancelled) setProject((cur) => (cur?.id === p.id ? { ...cur, complete: true } : cur))
+        setJob({ phase: cancelled ? 'cancelled' : 'done', projectId: p.id })
+      } catch (err) {
+        console.error(err)
+        setJob({ phase: 'error', projectId: p.id, error: err instanceof Error ? err.message : String(err) })
+      }
+    },
+    [device, tier],
+  )
+
+  const handleFile = async (file: File) => {
+    if (!tier) return
+    const p: Project = {
+      id: newId(),
+      name: file.name,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      mediaType: file.type || guessType(file.name),
+      media: file,
+      duration: 0,
+      language,
+      tier,
+      segments: [],
+      processedSeconds: 0,
+      complete: false,
+    }
+    await saveProject(p)
+    setProject(p)
+    refreshList()
+    void runJob(p)
+  }
+
+  const openProject = async (id: string) => {
+    if (busy) return
+    const p = await getProject(id)
+    if (p) {
+      setProject(p)
+      setJob({ phase: 'idle', projectId: p.id })
+      setCurrentTime(0)
+    }
+  }
+
+  const removeProject = async (id: string) => {
+    if (busy && job.projectId === id) return
+    if (!confirm('Delete this project and its transcript from this device?')) return
+    await deleteProject(id)
+    if (project?.id === id) setProject(null)
+    refreshList()
+  }
+
+  const editSegment = useCallback((id: string, text: string) => {
+    setProject((cur) =>
+      cur ? { ...cur, updatedAt: Date.now(), segments: cur.segments.map((s) => (s.id === id ? { ...s, text } : s)) } : cur,
+    )
+  }, [])
+
+  const seek = useCallback((t: number) => {
+    const m = mediaRef.current
+    if (!m) return
+    m.currentTime = t
+    void m.play()
+  }, [])
+
+  const mediaUrl = useMemo(() => (project ? URL.createObjectURL(project.media) : null), [project?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => void (mediaUrl && URL.revokeObjectURL(mediaUrl)), [mediaUrl])
+
+  // Live caption preview on the video, regenerated as the transcript changes.
+  const vttUrl = useMemo(
+    () => (project ? URL.createObjectURL(new Blob([toVtt(project.segments)], { type: 'text/vtt' })) : null),
+    [project?.segments], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  useEffect(() => () => void (vttUrl && URL.revokeObjectURL(vttUrl)), [vttUrl])
+
+  const activeId = useMemo(() => findActive(project?.segments ?? [], currentTime), [project?.segments, currentTime])
+  const isVideo = project?.mediaType.startsWith('video') ?? false
+  const resumable = project && !project.complete && !busy && project.processedSeconds < project.duration
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
+    <div className="app">
+      <aside className="sidebar">
+        <h1 className="brand">
+          Hushscribe <span className="tag">private</span>
+        </h1>
+        <button className="new" onClick={() => !busy && setProject(null)} disabled={busy}>
+          + New transcript
         </button>
-      </section>
+        <h2 className="side-h">On this device</h2>
+        {projects.length === 0 && <p className="muted small">Nothing yet.</p>}
+        <ul className="projects">
+          {projects.map((p) => (
+            <li key={p.id} className={p.id === project?.id ? 'current' : ''}>
+              <button className="p-open" onClick={() => openProject(p.id)} disabled={busy}>
+                <span className="p-name">{p.name}</span>
+                <span className="p-meta">
+                  {p.duration ? formatClock(p.duration) : '—'}
+                  {!p.complete && ' · unfinished'}
+                </span>
+              </button>
+              <button className="p-del" onClick={() => removeProject(p.id)} title="Delete" aria-label={`Delete ${p.name}`}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small foot">No upload. No account. Works offline once loaded.</p>
+      </aside>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      <main className="main">
+        {!project ? (
+          <section className="start">
+            <h2>Transcribe audio and video, privately</h2>
+            <p className="muted">Everything runs in your browser. No upload, no signup, no minute limits.</p>
+            <div className="settings">
+              <label>
+                Model
+                <select value={tier ?? ''} onChange={(e) => (setTier(e.target.value as ModelTier), storeSetting('tier', e.target.value))}>
+                  {device &&
+                    TIERS.map((t) => {
+                      const m = modelFor(t, device)
+                      return (
+                        <option key={t} value={t}>
+                          {m.label} · ~{m.sizeMb} MB{t === defaultTier(device) ? ' · recommended' : ''}
+                        </option>
+                      )
+                    })}
+                </select>
+              </label>
+              <label>
+                Language
+                <select value={language} onChange={(e) => (setLanguage(e.target.value), storeSetting('language', e.target.value))}>
+                  {LANGUAGES.map(([code, name]) => (
+                    <option key={code} value={code}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="muted small">
+              {!device
+                ? 'Checking your device…'
+                : device.webgpu
+                  ? 'WebGPU available: using your GPU.'
+                  : 'No WebGPU in this browser: running on the CPU, which is slower. Chrome or Edge on desktop is fastest.'}
+              {model && ` The model downloads once (~${model.sizeMb} MB) and is cached for offline use.`}
+            </p>
+            <Dropzone onFile={handleFile} disabled={!device || busy} />
+          </section>
+        ) : (
+          <section className="workspace">
+            <div className="player">
+              {mediaUrl &&
+                (isVideo ? (
+                  <video ref={mediaRef} src={mediaUrl} controls onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}>
+                    {vttUrl && <track key={vttUrl} kind="subtitles" src={vttUrl} srcLang="en" label="Transcript" default />}
+                  </video>
+                ) : (
+                  <audio ref={mediaRef} src={mediaUrl} controls onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)} />
+                ))}
+              <h2 className="p-title">{project.name}</h2>
+              <Status job={job} project={project} />
+              <div className="actions">
+                {busy && job.phase === 'transcribing' && (
+                  <button onClick={() => transcriber.cancel()}>Stop</button>
+                )}
+                {resumable && <button onClick={() => runJob(project)}>Resume transcription</button>}
+              </div>
+              <div className="exports">
+                <span className="muted small">Export</span>
+                {(['srt', 'vtt', 'txt'] as ExportFormat[]).map((f) => (
+                  <button key={f} disabled={project.segments.length === 0} onClick={() => downloadExport(project.segments, f, project.name)}>
+                    {f.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+              <label className="follow small">
+                <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow playback
+              </label>
+            </div>
+            <div className="editor">
+              {project.segments.length === 0 ? (
+                <p className="muted empty">{busy ? 'Text will appear here as it is transcribed…' : 'No speech found.'}</p>
+              ) : (
+                <TranscriptEditor segments={project.segments} activeId={activeId} follow={follow} onSeek={seek} onEdit={editSegment} />
+              )}
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
   )
 }
 
-export default App
+function Status({ job, project }: { job: Job; project: Project }) {
+  const mine = job.projectId === project.id
+  if (!mine || job.phase === 'idle') {
+    return <p className="status muted">{project.complete ? 'Transcript complete.' : `Transcribed ${formatClock(project.processedSeconds)} of ${formatClock(project.duration)}.`}</p>
+  }
+  switch (job.phase) {
+    case 'decoding':
+      return <p className="status">Reading audio…</p>
+    case 'loading': {
+      const d = job.download
+      const pct = d && d.total ? Math.round((d.loaded / d.total) * 100) : null
+      return (
+        <div className="status">
+          <p>{pct === null ? 'Loading model…' : `Downloading model: ${mb(d!.loaded)} of ${mb(d!.total)} MB`}</p>
+          {pct !== null && <progress value={pct} max={100} />}
+        </div>
+      )
+    }
+    case 'transcribing': {
+      const done = project.processedSeconds
+      const total = project.duration || 1
+      const elapsed = (performance.now() - (job.startedAt ?? 0)) / 1000
+      const speed = elapsed > 1 ? (done - (job.startedFrom ?? 0)) / elapsed : 0
+      const remaining = speed > 0 ? (total - done) / speed : null
+      return (
+        <div className="status">
+          <p>
+            Transcribing {formatClock(done)} / {formatClock(total)}
+            {remaining !== null && ` · about ${formatClock(remaining)} left · ${speed.toFixed(1)}× real time`}
+          </p>
+          <progress value={done} max={total} />
+        </div>
+      )
+    }
+    case 'done':
+      return <p className="status ok">Done. Click any line to edit it, then export.</p>
+    case 'cancelled':
+      return <p className="status muted">Stopped. You can resume where it left off.</p>
+    case 'error':
+      return <p className="status error">Something went wrong: {job.error}</p>
+  }
+}
+
+const mb = (b: number) => (b / 1e6).toFixed(0)
+
+function findActive(segments: Segment[], t: number): string | null {
+  let lo = 0
+  let hi = segments.length - 1
+  let ans = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (segments[mid].start <= t) {
+      ans = mid
+      lo = mid + 1
+    } else hi = mid - 1
+  }
+  return ans >= 0 && t < segments[ans].end + 0.5 ? segments[ans].id : null
+}
+
+function guessType(name: string): string {
+  const ext = name.split('.').pop()?.toLowerCase()
+  return ext && ['mp4', 'mov', 'webm', 'mkv'].includes(ext) ? `video/${ext === 'mov' ? 'quicktime' : ext}` : 'audio/mpeg'
+}
