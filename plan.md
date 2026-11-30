@@ -1,0 +1,230 @@
+# Plan: Free, private transcription and subtitle editor
+
+**Working name:** Hushscribe ("hush" for private, "scribe" for transcription). Check the domain and trademark before launch.
+**One line:** Drop in audio or video, get an accurate transcript, subtitles and styled burned-in captions in minutes. Everything runs in your browser. No upload, no signup, no minute limits, no watermark.
+
+---
+
+## 1. Why this, why now
+
+| Paid tool | Price (approx.) | Pain point we remove |
+| --- | --- | --- |
+| Otter.ai Pro | $16.99/mo (1,200 min/mo cap, 90 min per recording) | Minute caps, cloud upload |
+| Descript | ~$16/mo | Expensive if you only need transcripts |
+| TurboScribe Unlimited | ~$10/mo | Paywall, cloud upload |
+| MacWhisper | One-time licence, Mac only | Platform lock-in |
+| CapCut Pro, Submagic, Captions app | Monthly subscriptions (check current prices) | Paywalled caption styles, watermarks, cloud upload |
+
+- Whisper-class models now run in the browser on WebGPU at roughly 10× real time on a modern laptop (1 hour of audio in about 6 minutes; to be measured in M0).
+- Each new user costs us close to nothing: the user's GPU does the work, and we host a static site.
+- Free in-browser competitors (Whisper Web and similar demos) are tech demos: no editor, rough interface, weak exports.
+
+**Who it's for:**
+1. Creators who need subtitles and burned-in captions for YouTube, Reels and Shorts
+2. Students transcribing lectures
+3. Journalists, researchers, doctors and lawyers with audio they can't upload
+4. Podcasters who need show notes
+
+---
+
+## 2. Product principles
+
+1. **Nothing leaves the device.** Prove it: the app works offline after the first load.
+2. **No account, no limits, no watermark.**
+3. **Fast to first result.** Show text streaming in within 10 seconds of dropping a file.
+4. **The editor is the product.** Transcription is now a commodity; fixing and exporting is where people spend their time.
+5. **Degrade gracefully.** No WebGPU → slower WASM path with a smaller model, never a dead end.
+
+---
+
+## 3. Scope
+
+### MVP (must have)
+- Drag-and-drop audio or video (mp3, m4a, wav, mp4, mov, webm)
+- Auto-detect the language, or let the user pick one
+- Model picker with a sensible default chosen per device (see §5)
+- Streaming transcript with progress and time remaining
+- Segment-level timestamps, click a line to jump the player there
+- Edit text inline
+- Export TXT, SRT, VTT
+- Projects saved locally and restored on reload
+- Works offline after the first visit (PWA)
+
+### v1 (next)
+- Word-level timestamps and karaoke-style highlighting
+- Speaker labels (diarization), renaming speakers
+- Waveform timeline: drag subtitle edges, split and merge lines
+- Subtitle styling rules: max characters per line, max lines, min/max duration
+- Find and replace, a custom vocabulary list (names, jargon)
+- Translate to English (Whisper's built-in translate task)
+- Export DOCX, JSON, and Markdown with timestamps
+
+### v1: Burned-in captions (for Reels, Shorts and TikTok)
+- **Burn captions into the video** and export an MP4, with no watermark
+- **Live preview** of captions over the video while editing
+- **Caption styles:** font, size, colour, outline, shadow, background box, position (top, middle, bottom, or drag anywhere)
+- **Animated word highlight:** the current word changes colour or scales up, using the word timestamps
+- **Presets:** 5–8 ready-made styles (clean, bold creator style, karaoke, minimal, boxed), plus saving your own
+- **Layout:** 1–3 words per caption for short-form, full lines for long-form
+- **Aspect ratios:** keep the original, or crop/pad to 9:16, 1:1 or 16:9
+- **Also export ASS** (styled subtitle file) for editors that support it
+
+### Later
+- Live microphone transcription
+- Emoji and keyword auto-highlighting in captions
+- AI summary and chapters, using the user's own API key or a small local model
+- Batch processing of many files
+- Sync projects through the user's own Google Drive
+
+### Out of scope
+- Accounts, servers that touch user audio, team workspaces, meeting bots
+
+---
+
+## 4. Architecture
+
+```
+Browser tab
+├── UI (React + TypeScript, Vite)
+│   ├── Dropzone, player, transcript editor, waveform timeline
+│   └── Export module (TXT / SRT / VTT / DOCX / JSON)
+├── Audio pipeline (Web Worker)
+│   ├── Decode: Web Audio decodeAudioData → fallback ffmpeg.wasm for video and odd codecs
+│   ├── Resample to 16 kHz mono Float32
+│   └── VAD (Silero, ONNX) → speech chunks of ≤30 s with small overlap
+├── ASR worker (Web Worker)
+│   ├── Transformers.js pipeline("automatic-speech-recognition")
+│   ├── Device: WebGPU, fallback to WASM
+│   └── Streams partial results back over postMessage
+├── Diarization worker (v1)
+│   └── pyannote segmentation (ONNX) + speaker embedding clustering
+├── Caption render worker (v1)
+│   ├── Preview: captions drawn on a canvas layered over the <video> element
+│   ├── Export (primary): WebCodecs decode → draw frame + captions on OffscreenCanvas
+│   │   → WebCodecs encode (hardware H.264) → mp4-muxer; audio track copied through
+│   └── Export (fallback): ffmpeg.wasm with an ASS subtitle file rendered by libass
+└── Storage
+    ├── Models: Cache API (Transformers.js caches automatically)
+    ├── Projects and transcripts: IndexedDB
+    └── Large media: OPFS (Origin Private File System)
+
+Hosting: Cloudflare Pages (static), with COOP/COEP headers for SharedArrayBuffer
+```
+
+**Key decisions**
+- **Transformers.js** over raw onnxruntime-web: handles tokenisation, chunking and caching for us.
+- **VAD-based chunking** instead of fixed 30-second windows: fewer cut-off words and fewer hallucinations on silence.
+- **All heavy work in Web Workers** so the UI never freezes.
+- **WebCodecs for burned-in captions** over ffmpeg.wasm as the main path: it uses the device's hardware video encoder, so it's far faster and lighter on memory. ffmpeg.wasm stays as a fallback for browsers without WebCodecs encoding.
+- **One caption renderer for preview and export:** the same canvas drawing code runs in both, so what you see is exactly what you get.
+- **Fonts bundled with the app** (open-licence fonts such as Google Fonts under OFL), so rendering works offline and looks the same on every device.
+- **Cross-origin isolation headers** (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`) are needed for multithreaded WASM. Every third-party asset must be self-hosted or CORP-enabled.
+
+---
+
+## 5. Model strategy
+
+Sizes and speeds are estimates. Measure them in M0.
+
+| Tier | Model | Download (approx.) | When to use |
+| --- | --- | --- | --- |
+| Fast | whisper-base (quantised) | ~80 MB | Phones, no WebGPU, quick drafts |
+| Balanced | whisper-small (quantised) | ~250 MB | Mid-range laptops, default on WASM |
+| Best | whisper-large-v3-turbo (fp16 / q4) | ~500–800 MB | Default when WebGPU is available |
+| Option | Parakeet TDT 0.6B v3 | ~600 MB | European languages, very fast; check the browser runtime |
+
+**Auto-pick logic:**
+1. WebGPU adapter available and `navigator.deviceMemory ≥ 8` → Best
+2. WebGPU available, less memory → Balanced
+3. No WebGPU → Fast on WASM, with an option to try Balanced
+
+Always show the download size before fetching, and allow cancelling.
+
+**Languages:** Whisper is strong in English and major European languages and weaker in many Indian languages. Test Hindi, Telugu and Tamil early, and be honest in the UI about quality per language.
+
+---
+
+## 6. Milestones
+
+| Milestone | Length | Outcome | Done when |
+| --- | --- | --- | --- |
+| **M0 Spike** | 2–3 days | Prove the core is fast enough | Turbo transcribes a 10-minute file on WebGPU; real-time factor measured on 3 devices (M-series Mac, Windows laptop with integrated GPU, Android phone) |
+| **M1 MVP** | 1–2 weeks | Drop file → transcript → SRT | All MVP items in §3; a 1-hour file completes without crashing the tab |
+| **M2 Editor** | 1–2 weeks | Fixing subtitles is pleasant | Waveform timeline, word timestamps, split/merge, subtitle rules |
+| **M3 Burned-in captions** | 2 weeks | Creators can export a captioned Reel | Styled live preview, 5+ presets, animated word highlight, MP4 export with no watermark; a 60-second 1080p vertical video exports in under 1 minute on an M-series Mac |
+| **M4 Speakers + translate** | 1 week | Interviews and podcasts work well | Speaker labels within acceptable accuracy on 5 test interviews |
+| **M5 Polish + launch** | 1 week | Public launch | PWA offline test passes, landing page, SEO pages, launch posts |
+
+---
+
+## 7. Quality bar and testing
+
+- **Test set:** 20 clips covering clean speech, noisy rooms, phone calls, music in the background, accents, and 5+ languages.
+- **Accuracy:** track word error rate (WER) per model against reference transcripts.
+- **Speed:** real-time factor per model per device class.
+- **Memory:** a 2-hour file must not crash the tab. Process in chunks, never hold full decoded video in memory.
+- **Hallucinations:** detect repeated lines and text over silent stretches. Drop or flag them.
+- **Privacy check:** automated test asserting zero network requests after models are cached.
+- **Caption export:** preview and exported MP4 match frame for frame; audio stays in sync; output plays on iPhone, Android, Instagram, YouTube and TikTok uploads.
+- **Export speed:** time per minute of 1080p video, per device class.
+
+---
+
+## 8. Risks and mitigations
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Slow on low-end devices | Users leave | Auto-pick a smaller model; show time remaining honestly |
+| Large model download on first visit | Drop-off before first result | Start with the Fast model for a preview, upgrade in the background |
+| Tab crashes on long files | Lost work | Chunked processing; save partial transcripts to IndexedDB as they arrive |
+| Safari / Firefox WebGPU gaps | Fewer users on the fast path | WASM fallback; test each release on all three browsers |
+| Whisper hallucinations on silence | Bad subtitles | VAD gating, repetition filter |
+| Model licences | Legal trouble | Whisper (MIT), Silero VAD (MIT), pyannote segmentation (MIT), Parakeet (CC-BY-4.0, needs attribution). Check every model before shipping |
+| ffmpeg.wasm licence | GPL obligations | Use an LGPL build, or keep the app open source |
+| Slow or failing video export | Creators give up | WebCodecs hardware encoding first; show progress; fall back to ffmpeg.wasm; cap resolution at 1080p in v1 |
+| WebCodecs gaps (older Safari, Firefox) | Export unavailable for some users | Detect support up front; offer the ffmpeg.wasm path or SRT/ASS export instead |
+| Memory on long or 4K videos | Tab crashes | Stream frames through the encoder instead of loading the whole video; warn above 10 minutes of 4K |
+| Font licences | Legal trouble | Only bundle OFL or Apache-licensed fonts |
+
+---
+
+## 9. Launch and growth
+
+- **SEO pages:** "free transcription no upload", "mp4 to srt free", "transcribe audio offline", "add captions to video free no watermark", "auto captions for Reels", one page per language.
+- **Launch posts:** Show HN (it's a real tool), r/SideProject, r/selfhosted, r/podcasting, r/youtubers, Product Hunt, Indie Hackers, Peerlist.
+- **Hook:** a short video of the app working with Wi-Fi turned off, captioned by the app itself.
+- **Creator loop:** every captioned Reel made with the tool is a demo. An optional, off-by-default "made with" credit in the video description, never a watermark.
+- **Tie-in:** link from the "The Code Is Free Now" article as the worked example.
+
+**Metrics to watch:** files transcribed per week, completion rate (started → exported), time to first text, share of users on WebGPU, and return visitors.
+
+---
+
+## 10. Sustainability (keeping it free)
+
+- Static hosting on the Cloudflare Pages free tier; models served from the Hugging Face CDN
+- Donations through GitHub Sponsors or Buy Me a Coffee
+- Optional later: a paid desktop build or a team add-on. Never a cap on the free web app.
+
+---
+
+## 11. Open questions
+
+1. Open source from day one, or after launch?
+2. Which languages matter most for the first users? (Decides the default model and test set.)
+3. Framework: React or Svelte? (React has more ready-made editor and waveform components.)
+4. Serve models from Hugging Face, or mirror them on our own CDN for reliability?
+
+---
+
+## 12. First week task list
+
+- [ ] Scaffold Vite + React + TypeScript, deploy an empty site to Cloudflare Pages with COOP/COEP headers
+- [ ] ASR worker: Transformers.js + whisper-base on WASM, transcribe a 1-minute wav
+- [ ] Switch to WebGPU + large-v3-turbo, log the real-time factor
+- [ ] Audio decode + resample to 16 kHz mono, including mp4 input
+- [ ] Silero VAD chunking, compare quality against fixed 30-second chunks
+- [ ] Stream partial results into a basic transcript view
+- [ ] SRT and TXT export
+- [ ] Measure on 3 devices and write the numbers into this plan
+- [ ] Caption spike: WebCodecs re-encode of a 60-second vertical video with one hard-coded caption drawn on canvas; log export time
