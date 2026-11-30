@@ -35,7 +35,8 @@ export function TranscriptEditor({ segments, activeId, follow, actions, issues }
   useEffect(() => {
     if (!follow || !activeId || !listRef.current) return
     // Don't yank the view away while someone is typing.
-    if (listRef.current.contains(document.activeElement)) return
+    const a = document.activeElement as HTMLElement | null
+    if (a?.isContentEditable && listRef.current.contains(a)) return
     listRef.current.querySelector(`[data-id="${activeId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [activeId, follow])
 

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BurnButton } from './components/BurnButton'
 import { Dropzone } from './components/Dropzone'
 import { RulesPanel } from './components/RulesPanel'
+import { Timeline } from './components/Timeline'
 import { TranscriptEditor, type EditorActions } from './components/TranscriptEditor'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
-import { History, mergeWithNext, remove, setText, splitAt } from './lib/edit'
+import { History, mergeWithNext, moveBy, remove, setText, setTimes, splitAt } from './lib/edit'
+import { computePeaks } from './lib/peaks'
 import { checkAll, fixSegments } from './lib/rules'
 import { downloadExport, formatClock, toVtt, type ExportFormat } from './lib/export'
 import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
@@ -94,7 +96,8 @@ export default function App() {
       try {
         const audio = await decodeToMono16k(p.media)
         const duration = audio.length / SAMPLE_RATE
-        setProject((cur) => (cur?.id === p.id ? { ...cur, duration } : cur))
+        const peaks = p.peaks ?? computePeaks(audio, SAMPLE_RATE)
+        setProject((cur) => (cur?.id === p.id ? { ...cur, duration, peaks } : cur))
 
         setJob({ phase: 'loading', projectId: p.id })
         await transcriber.load(choice, (loaded, total) =>
@@ -232,6 +235,24 @@ export default function App() {
     syncHistory()
   }, [projectId, syncHistory])
 
+  // Projects saved before waveforms existed: decode once and store the peaks.
+  const needsPeaks = !!project && !project.peaks && !busy
+  useEffect(() => {
+    if (!needsPeaks || !latest.current) return
+    const { id, media } = latest.current
+    let stale = false
+    decodeToMono16k(media)
+      .then((audio) => {
+        if (stale) return
+        const peaks = computePeaks(audio, SAMPLE_RATE)
+        setProject((cur) => (cur?.id === id ? { ...cur, peaks } : cur))
+      })
+      .catch((err) => console.warn('Could not draw the waveform', err))
+    return () => {
+      stale = true
+    }
+  }, [needsPeaks, projectId])
+
   // Undo/redo shortcuts when not typing in a field (a line handles its own).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -247,6 +268,14 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [undoRedo])
+
+  /** Move the playhead without starting playback (timeline clicks). */
+  const seekOnly = useCallback((t: number) => {
+    const m = mediaRef.current
+    if (!m) return
+    m.currentTime = t
+    setCurrentTime(t)
+  }, [])
 
   const seek = useCallback((t: number) => {
     const m = mediaRef.current
@@ -302,6 +331,19 @@ export default function App() {
     next.classList.add('flash')
     setTimeout(() => next.classList.remove('flash'), 900)
   }
+
+  const retime = useCallback(
+    (id: string, start: number, end: number) =>
+      edit((segs) => {
+        const s = segs.find((x) => x.id === id)
+        if (!s) return segs
+        const dur = latest.current?.duration ?? Infinity
+        // Same length means the line was moved: shift its words along with it.
+        return Math.abs(end - start - (s.end - s.start)) < 1e-6 ? moveBy(segs, id, start - s.start, dur) : setTimes(segs, id, start, end, dur)
+      }),
+    [edit],
+  )
+  const issueIds = useMemo(() => new Set(issues.keys()), [issues])
 
   const activeId = useMemo(() => findActive(project?.segments ?? [], currentTime), [project?.segments, currentTime])
   const isVideo = project?.mediaType.startsWith('video') ?? false
@@ -433,6 +475,17 @@ export default function App() {
               />
               <p className="muted small hint">Enter splits a line at the cursor · Backspace at the start joins it to the line above</p>
             </div>
+            <Timeline
+              duration={project.duration}
+              peaks={project.peaks}
+              segments={project.segments}
+              currentTime={currentTime}
+              activeId={activeId}
+              issueIds={issueIds}
+              follow={follow}
+              onSeek={seekOnly}
+              onRetime={retime}
+            />
             <div className="editor">
               {project.segments.length === 0 ? (
                 <p className="muted empty">{busy ? 'Text will appear here as it is transcribed…' : 'No speech found.'}</p>

@@ -56,6 +56,8 @@ export interface Project {
   processedSeconds: number
   /** True once transcription ran to the end. */
   complete: boolean
+  /** Waveform peaks, 100 per second (see lib/peaks). Missing on old projects until reopened. */
+  peaks?: Uint8Array
   /** Per-project subtitle rules; DEFAULT_RULES when unset. */
   rules?: SubtitleRules
 }
