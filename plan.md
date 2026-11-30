@@ -108,7 +108,7 @@ Browser tab
     ├── Projects and transcripts: IndexedDB
     └── Large media: OPFS (Origin Private File System)
 
-Hosting: Cloudflare Pages (static), with COOP/COEP headers for SharedArrayBuffer
+Hosting: Netlify (static), with COOP/COEP headers for SharedArrayBuffer
 ```
 
 **Key decisions**
@@ -202,7 +202,7 @@ Always show the download size before fetching, and allow cancelling.
 
 ## 10. Sustainability (keeping it free)
 
-- Static hosting on the Cloudflare Pages free tier; models served from the Hugging Face CDN
+- Static hosting on the Netlify free tier; models served from the Hugging Face CDN
 - Donations through GitHub Sponsors or Buy Me a Coffee
 - Optional later: a paid desktop build or a team add-on. Never a cap on the free web app.
 
@@ -219,7 +219,7 @@ Always show the download size before fetching, and allow cancelling.
 
 ## 12. First week task list
 
-- [x] Scaffold Vite + React + TypeScript with COOP/COEP headers (`public/_headers` for Cloudflare Pages; dev and preview servers send them too). Not deployed yet: see the hosting note below.
+- [x] Scaffold Vite + React + TypeScript with COOP/COEP headers (`netlify.toml`; dev and preview servers send them too). Not deployed yet: see the hosting note below.
 - [x] ASR worker: Transformers.js v4 + Whisper in a Web Worker, WebGPU with WASM fallback
 - [x] Switch to WebGPU + large-v3-turbo, log the real-time factor (first number below)
 - [x] Audio decode + resample to 16 kHz mono (Web Audio; mp4/m4a with AAC works). ffmpeg.wasm fallback for odd codecs still to do
@@ -245,4 +245,4 @@ Turbo at ~4× is below the 10× estimate in §1. Base being barely faster than t
 - **Transformers.js has no Whisper language detection.** With no language set it silently assumes English. We now detect it ourselves (one decoder step over the language tokens) on the first chunk with speech; tested on English, Hindi and French clips.
 - **Hindi on Whisper base comes out in Urdu script.** Language detection is right, the transcript script is wrong. Test small and turbo on Hindi, Telugu and Tamil before promising Indian-language support (§5).
 - **Library download totals are wrong for non-default dtypes** (it counts the 2.5 GB fp32 encoder it never downloads). We sum only the files actually fetched.
-- **Hosting:** the ONNX Runtime WASM file is 26.9 MB, over Cloudflare Pages' 25 MiB per-file limit. Options: serve that one file from another origin with CORS + CORP headers, pick a host without the limit that supports custom headers (e.g. Netlify), or use Cloudflare R2 for the file.
+- **Hosting: Netlify** (decided 2026-11-30). Cloudflare Pages was ruled out because the ONNX Runtime WASM file (26.9 MB) is over its 25 MiB per-file limit. Build settings and headers live in `netlify.toml`.
