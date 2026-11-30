@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BurnButton } from './components/BurnButton'
 import { Dropzone } from './components/Dropzone'
 import { TranscriptEditor } from './components/TranscriptEditor'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
@@ -313,6 +314,7 @@ export default function App() {
                     {f.toUpperCase()}
                   </button>
                 ))}
+                {isVideo && <BurnButton project={project} disabled={busy} />}
               </div>
               <label className="follow small">
                 <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow playback

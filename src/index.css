@@ -141,3 +141,5 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
   .player { border-right: 0; border-bottom: 1px solid var(--border); }
   .editor { padding-bottom: 20px; }
 }
+.burn-note { align-self: center; }
+.error-text { color: var(--err); }

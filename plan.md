@@ -227,7 +227,7 @@ Always show the download size before fetching, and allow cancelling.
 - [x] Stream partial results into a transcript view (click a time to seek, edit inline, live captions on video)
 - [x] SRT, VTT and TXT export (unit tested)
 - [ ] Measure on 3 devices and write the numbers into this plan (1 of 3 done)
-- [ ] Caption spike: WebCodecs re-encode of a 60-second vertical video with one hard-coded caption
+- [x] Caption spike: WebCodecs re-encode with captions drawn into every frame (Mediabunny for demux/encode/mux, one shared canvas renderer in `src/lib/captions.ts`). A 60 s 1080×1920 30 fps video exports in **~9 s** on the Mac (M3 target: under 60 s). Output is H.264 High + AAC copied through, durations match. Shipped as a beta "MP4 with captions" export on video projects
 
 **Also done beyond the list:** projects saved in IndexedDB and restored on reload, resume after stop or crash, language auto-detection, repeated-line hallucination filter, offline PWA (service worker + manifest), model picker with real download sizes.
 

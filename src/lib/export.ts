@@ -55,11 +55,16 @@ const builders: Record<ExportFormat, [(s: Segment[]) => string, string]> = {
 
 export function downloadExport(segments: Segment[], format: ExportFormat, baseName: string) {
   const [build, mime] = builders[format]
-  const blob = new Blob([build(segments)], { type: `${mime};charset=utf-8` })
+  downloadBlob(new Blob([build(segments)], { type: `${mime};charset=utf-8` }), `${stripExt(baseName)}.${format}`)
+}
+
+export const stripExt = (name: string) => name.replace(/\.[^.]+$/, '')
+
+export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `${baseName.replace(/\.[^.]+$/, '')}.${format}`
+  a.download = filename
   a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

@@ -25,6 +25,7 @@ Chrome or Edge on desktop gives the fast WebGPU path. Other browsers fall back t
 - `src/lib/models.ts`: model tiers and the per-device auto-pick
 - `src/lib/db.ts`: projects (media + transcript) in IndexedDB
 - `src/lib/export.ts`: SRT / VTT / TXT
+- `src/lib/burn.ts` + `src/lib/captions.ts`: burned-in captions, re-encoded with WebCodecs via Mediabunny (beta, video projects only)
 - `public/sw.js`: offline app shell; models are cached by Transformers.js
 
 The page is served cross-origin isolated (COOP/COEP) so multithreaded WASM works. Any third-party asset must send CORS or CORP headers.
