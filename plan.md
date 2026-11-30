@@ -219,12 +219,30 @@ Always show the download size before fetching, and allow cancelling.
 
 ## 12. First week task list
 
-- [ ] Scaffold Vite + React + TypeScript, deploy an empty site to Cloudflare Pages with COOP/COEP headers
-- [ ] ASR worker: Transformers.js + whisper-base on WASM, transcribe a 1-minute wav
-- [ ] Switch to WebGPU + large-v3-turbo, log the real-time factor
-- [ ] Audio decode + resample to 16 kHz mono, including mp4 input
-- [ ] Silero VAD chunking, compare quality against fixed 30-second chunks
-- [ ] Stream partial results into a basic transcript view
-- [ ] SRT and TXT export
-- [ ] Measure on 3 devices and write the numbers into this plan
-- [ ] Caption spike: WebCodecs re-encode of a 60-second vertical video with one hard-coded caption drawn on canvas; log export time
+- [x] Scaffold Vite + React + TypeScript with COOP/COEP headers (`public/_headers` for Cloudflare Pages; dev and preview servers send them too). Not deployed yet: see the hosting note below.
+- [x] ASR worker: Transformers.js v4 + Whisper in a Web Worker, WebGPU with WASM fallback
+- [x] Switch to WebGPU + large-v3-turbo, log the real-time factor (first number below)
+- [x] Audio decode + resample to 16 kHz mono (Web Audio; mp4/m4a with AAC works). ffmpeg.wasm fallback for odd codecs still to do
+- [ ] Silero VAD chunking. For now an energy-based splitter cuts at the quietest point in each ≤28 s window and skips silent chunks; compare against Silero later
+- [x] Stream partial results into a transcript view (click a time to seek, edit inline, live captions on video)
+- [x] SRT, VTT and TXT export (unit tested)
+- [ ] Measure on 3 devices and write the numbers into this plan (1 of 3 done)
+- [ ] Caption spike: WebCodecs re-encode of a 60-second vertical video with one hard-coded caption
+
+**Also done beyond the list:** projects saved in IndexedDB and restored on reload, resume after stop or crash, language auto-detection, repeated-line hallucination filter, offline PWA (service worker + manifest), model picker with real download sizes.
+
+### Measurements so far
+
+| Device | Model | Download | Speed |
+| --- | --- | --- | --- |
+| Mac (16 GB, Chrome-based, WebGPU with shader-f16) | large-v3-turbo q4f16 | 566 MB | ~4.2× real time (4:39 clip in ~67 s), browser pane hidden so possibly throttled |
+| same | whisper-base (fp32 encoder, q4 decoder) | 209 MB | 15 s clip in a few seconds |
+
+Turbo at ~4× is below the 10× estimate in §1; re-measure in a focused, visible tab before changing the claim.
+
+### Findings
+
+- **Transformers.js has no Whisper language detection.** With no language set it silently assumes English. We now detect it ourselves (one decoder step over the language tokens) on the first chunk with speech; tested on English, Hindi and French clips.
+- **Hindi on Whisper base comes out in Urdu script.** Language detection is right, the transcript script is wrong. Test small and turbo on Hindi, Telugu and Tamil before promising Indian-language support (§5).
+- **Library download totals are wrong for non-default dtypes** (it counts the 2.5 GB fp32 encoder it never downloads). We sum only the files actually fetched.
+- **Hosting:** the ONNX Runtime WASM file is 26.9 MB, over Cloudflare Pages' 25 MiB per-file limit. Options: serve that one file from another origin with CORS + CORP headers, pick a host without the limit that supports custom headers (e.g. Netlify), or use Cloudflare R2 for the file.
