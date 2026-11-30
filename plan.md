@@ -231,6 +231,16 @@ Always show the download size before fetching, and allow cancelling.
 
 **Also done beyond the list:** projects saved in IndexedDB and restored on reload, resume after stop or crash, language auto-detection, repeated-line hallucination filter, offline PWA (service worker + manifest), model picker with real download sizes.
 
+### M2 Editor progress (started 2026-12-01)
+
+- [x] **Word timestamps:** the `_timestamped` Whisper exports (same download size) with `return_timestamps: 'word'`. Words are grouped into lines by sentence, pause, and the subtitle rules, so lines come out subtitle-sized. Word timings follow text edits (unchanged words keep their times, new ones are interpolated)
+- [x] **Split / merge / delete** with undo and redo: Enter splits at the cursor (snapping to a word boundary), Backspace at the start of a line joins it to the line above, Delete at the end pulls the next line up; row buttons for join and delete; ⌘Z / ⇧⌘Z
+- [x] **Subtitle rules:** per-project characters per line, lines per subtitle, min/max time on screen, reading speed. Lines that break them are flagged; "Fix lines" splits overlong lines and gives quick lines more time from the surrounding silence (one undoable step). SRT/VTT exports break lines in a balanced way
+- [x] **Waveform timeline:** peaks stored with the project (100/s, ~360 KB per hour). Drag a line's edges to retime it, drag the middle to move it, click to seek, zoom with buttons or ⌘/Ctrl + scroll, "Fit" for the whole file. Lines that break the rules are outlined
+- [x] **Karaoke highlight** of the spoken word in the transcript (CSS Custom Highlight API, no DOM changes)
+- [x] **Find and replace** (⌘F), with in-place highlights and one-step "Replace all"
+- [ ] Not yet: speaker labels (M4), snapping timeline edges to word boundaries, a virtualised transcript list for very long files (all rows are in the DOM today), keyboard shortcuts for nudging times
+
 ### Measurements so far
 
 Device 1: Mac (16 GB, Chrome-based, WebGPU with shader-f16). Clip: 4:39 of clean synthetic English speech (macOS `say`), with Silero VAD chunking, measured 2026-11-30. Speed counts transcription only, after the model has loaded. The browser pane was hidden during the runs, so these may be throttled lower bounds.
@@ -255,4 +265,5 @@ Turbo at ~5× is still below the 10× estimate in §1; re-measure in a focused, 
 - **Transformers.js has no Whisper language detection.** With no language set it silently assumes English. We now detect it ourselves (one decoder step over the language tokens) on the first chunk with speech; tested on English, Hindi and French clips.
 - **Hindi on Whisper base comes out in Urdu script.** Language detection is right, the transcript script is wrong. Test small and turbo on Hindi, Telugu and Tamil before promising Indian-language support (§5).
 - **Library download totals are wrong for non-default dtypes** (it counts the 2.5 GB fp32 encoder it never downloads). We sum only the files actually fetched.
+- **Word timestamps need the `_timestamped` model exports** (they also output cross-attention). File sizes match the plain exports, but anyone who cached the old ones downloads once more.
 - **Hosting: Netlify** (decided 2026-11-30). Cloudflare Pages was ruled out because the ONNX Runtime WASM file (26.9 MB) is over its 25 MiB per-file limit. Build settings and headers live in `netlify.toml`.
