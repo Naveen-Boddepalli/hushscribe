@@ -236,9 +236,9 @@ Always show the download size before fetching, and allow cancelling.
 | Device | Model | Download | Speed |
 | --- | --- | --- | --- |
 | Mac (16 GB, Chrome-based, WebGPU with shader-f16) | large-v3-turbo q4f16 | 566 MB | ~4.2× real time (4:39 clip in ~67 s), browser pane hidden so possibly throttled |
-| same | whisper-base (fp32 encoder, q4 decoder) | 209 MB | 15 s clip in a few seconds |
+| same | whisper-base (fp32 encoder, q4 decoder) | 209 MB | ~5.5× real time on the same 4:39 clip |
 
-Turbo at ~4× is below the 10× estimate in §1; re-measure in a focused, visible tab before changing the claim.
+Turbo at ~4× is below the 10× estimate in §1. Base being barely faster than turbo suggests the hidden tab was throttled, or per-chunk overhead dominates; re-measure in a focused, visible tab before changing the claim.
 
 ### Findings
 

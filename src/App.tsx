@@ -19,6 +19,8 @@ interface Job {
   /** Wall-clock start of transcription and the audio position it started from. */
   startedAt?: number
   startedFrom?: number
+  /** Wall-clock time of the latest progress update, for the ETA. */
+  lastUpdate?: number
   error?: string
 }
 
@@ -59,7 +61,9 @@ export default function App() {
 
   // Save straight away if the tab is hidden or closed before the debounce fires.
   const latest = useRef(project)
-  latest.current = project
+  useEffect(() => {
+    latest.current = project
+  }, [project])
   useEffect(() => {
     const flush = () => {
       if (document.visibilityState === 'hidden' && latest.current) void saveProject(latest.current)
@@ -97,12 +101,14 @@ export default function App() {
           language: p.language === 'auto' ? (p.detectedLanguage ?? 'auto') : p.language,
           lastSegment: p.segments.at(-1),
           onLanguage: (code) => setProject((cur) => (cur?.id === p.id ? { ...cur, detectedLanguage: code } : cur)),
-          onSegments: (segs, audioDone) =>
+          onSegments: (segs, audioDone) => {
+            setJob((j) => ({ ...j, lastUpdate: performance.now() }))
             setProject((cur) =>
               cur?.id === p.id
                 ? { ...cur, segments: [...cur.segments, ...segs], processedSeconds: audioDone, updatedAt: Date.now() }
                 : cur,
-            ),
+            )
+          },
         })
         if (!cancelled) setProject((cur) => (cur?.id === p.id ? { ...cur, complete: true } : cur))
         setJob({ phase: cancelled ? 'cancelled' : 'done', projectId: p.id })
@@ -324,7 +330,7 @@ function Status({ job, project }: { job: Job; project: Project }) {
     case 'transcribing': {
       const done = project.processedSeconds
       const total = project.duration || 1
-      const elapsed = (performance.now() - (job.startedAt ?? 0)) / 1000
+      const elapsed = ((job.lastUpdate ?? 0) - (job.startedAt ?? 0)) / 1000
       const speed = elapsed > 1 ? (done - (job.startedFrom ?? 0)) / elapsed : 0
       const remaining = speed > 0 ? (total - done) / speed : null
       return (
