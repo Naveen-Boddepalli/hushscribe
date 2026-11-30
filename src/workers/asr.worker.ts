@@ -4,7 +4,10 @@ import { SAMPLE_RATE } from '../lib/audio'
 import { detectLanguage } from '../lib/language'
 import { dropRepeats, toSegments, type RawChunk } from '../lib/segments'
 import type { ModelChoice } from '../lib/models'
-import type { FromWorker, ToWorker } from './protocol'
+import { chunkAudio, type Chunk } from '../lib/chunk'
+import { chunkBySpeech } from '../lib/vad'
+import { speechProbabilities } from './vad'
+import type { ChunkMethod, FromWorker, ToWorker } from './protocol'
 import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 
@@ -53,45 +56,75 @@ async function load(model: ModelChoice) {
   post({ type: 'ready', device: model.device, loadMs: performance.now() - t0 })
 }
 
+/** Find speech with Silero VAD; fall back to the energy splitter if it fails. */
+async function planChunks(jobId: number, audio: Float32Array): Promise<Chunk[] | null> {
+  const t0 = performance.now()
+  let chunks: Chunk[]
+  let method: ChunkMethod = 'silero'
+  try {
+    const probs = await speechProbabilities(
+      audio,
+      (progress) => post({ type: 'vad', jobId, progress }),
+      () => cancelled.has(jobId),
+    )
+    if (!probs) return null
+    chunks = chunkBySpeech(probs, audio.length, { sampleRate: SAMPLE_RATE })
+  } catch (err) {
+    console.warn('Silero VAD unavailable, using energy-based chunking', err)
+    method = 'energy'
+    chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE }).filter((c) => !c.silent)
+  }
+  const speechSeconds = chunks.reduce((s, c) => s + c.end - c.start, 0) / SAMPLE_RATE
+  post({ type: 'chunks', jobId, method, count: chunks.length, speechSeconds, vadMs: performance.now() - t0 })
+  return chunks
+}
+
 async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
   if (!asr) throw new Error('Model not loaded')
-  const { jobId, audio, chunks } = msg
+  const { jobId, audio } = msg
   let { language } = msg
   let last = msg.lastSegment
+  const finish = (wasCancelled: boolean) => {
+    cancelled.delete(jobId)
+    post({ type: 'done', jobId, cancelled: wasCancelled })
+  }
+
+  const planned = await planChunks(jobId, audio)
+  if (!planned) return finish(true)
+  // Resume: drop chunks already done, trim one that straddles the resume point.
+  const from = Math.round(msg.fromSeconds * SAMPLE_RATE)
+  const chunks = planned
+    .filter((c) => c.end > from + 160)
+    .map((c) => (c.start < from ? { ...c, start: from } : c))
 
   if (language === 'auto') {
-    // Detect once from the first chunk with speech, then keep it for the whole
+    // Detect once from the first speech chunk, then keep it for the whole
     // file so the transcript doesn't flip languages mid-way.
-    const first = chunks.slice(msg.fromChunk).find((c) => !c.silent)
+    const first = chunks[0]
     const code = first ? await detectLanguage(asr, audio.subarray(first.start, first.end)) : null
     language = code ?? 'en'
     post({ type: 'language', jobId, code: language })
   }
 
-  for (let i = msg.fromChunk; i < chunks.length; i++) {
-    if (cancelled.has(jobId)) {
-      cancelled.delete(jobId)
-      post({ type: 'done', jobId, cancelled: true })
-      return
-    }
+  for (let i = 0; i < chunks.length; i++) {
+    if (cancelled.has(jobId)) return finish(true)
     const c = chunks[i]
     const offset = c.start / SAMPLE_RATE
     const end = c.end / SAMPLE_RATE
-    let segments: ReturnType<typeof toSegments> = []
-    if (!c.silent) {
-      const out = await asr(audio.subarray(c.start, c.end), {
-        return_timestamps: true,
-        task: 'transcribe',
-        language,
-      })
-      const result = Array.isArray(out) ? out[0] : out
-      const raw = (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]
-      segments = dropRepeats(toSegments(raw, offset, end), last)
-      if (segments.length) last = segments[segments.length - 1]
-    }
+    const out = await asr(audio.subarray(c.start, c.end), {
+      return_timestamps: true,
+      task: 'transcribe',
+      language,
+    })
+    const result = Array.isArray(out) ? out[0] : out
+    const raw = (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]
+    const segments = dropRepeats(toSegments(raw, offset, end), last)
+    if (segments.length) last = segments[segments.length - 1]
     post({ type: 'segments', jobId, segments, chunkIndex: i, audioDone: end })
   }
-  post({ type: 'done', jobId, cancelled: false })
+  // Mark trailing silence (or an all-silent file) as processed.
+  post({ type: 'segments', jobId, segments: [], chunkIndex: chunks.length, audioDone: audio.length / SAMPLE_RATE })
+  finish(false)
 }
 
 self.onmessage = async (e: MessageEvent<ToWorker>) => {

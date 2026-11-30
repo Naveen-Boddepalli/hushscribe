@@ -1,16 +1,16 @@
-import type { Chunk } from './chunk'
 import type { ModelChoice } from './models'
 import type { Segment } from './types'
-import type { FromWorker, ToWorker } from '../workers/protocol'
+import type { ChunkMethod, FromWorker, ToWorker } from '../workers/protocol'
 
 interface RunOptions {
   audio: Float32Array
-  chunks: Chunk[]
-  fromChunk: number
+  fromSeconds: number
   language: string
   lastSegment?: Segment
   onSegments: (segments: Segment[], audioDone: number, chunkIndex: number) => void
   onLanguage?: (code: string) => void
+  onVad?: (progress: number) => void
+  onChunks?: (info: { method: ChunkMethod; count: number; speechSeconds: number; vadMs: number }) => void
 }
 
 /** Thin promise wrapper around the ASR worker. One job at a time. */
@@ -53,6 +53,8 @@ export class Transcriber {
         if ('jobId' in m && m.jobId !== jobId) return
         if (m.type === 'segments') opts.onSegments(m.segments, m.audioDone, m.chunkIndex)
         else if (m.type === 'language') opts.onLanguage?.(m.code)
+        else if (m.type === 'vad') opts.onVad?.(m.progress)
+        else if (m.type === 'chunks') opts.onChunks?.(m)
         else if (m.type === 'done') resolve({ cancelled: m.cancelled })
         else if (m.type === 'error') reject(new Error(m.message))
       }
@@ -63,8 +65,7 @@ export class Transcriber {
           type: 'transcribe',
           jobId,
           audio,
-          chunks: opts.chunks,
-          fromChunk: opts.fromChunk,
+          fromSeconds: opts.fromSeconds,
           language: opts.language,
           lastSegment: opts.lastSegment,
         },

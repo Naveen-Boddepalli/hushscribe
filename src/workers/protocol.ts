@@ -1,6 +1,7 @@
-import type { Chunk } from '../lib/chunk'
 import type { Segment } from '../lib/types'
 import type { ModelChoice } from '../lib/models'
+
+export type ChunkMethod = 'silero' | 'energy'
 
 export type ToWorker =
   | { type: 'load'; model: ModelChoice }
@@ -8,9 +9,8 @@ export type ToWorker =
       type: 'transcribe'
       jobId: number
       audio: Float32Array
-      chunks: Chunk[]
-      /** Index of the first chunk to process (resume support). */
-      fromChunk: number
+      /** Skip audio before this point (resume support). */
+      fromSeconds: number
       language: string
       lastSegment?: Segment
     }
@@ -19,6 +19,9 @@ export type ToWorker =
 export type FromWorker =
   | { type: 'download'; loaded: number; total: number }
   | { type: 'ready'; device: string; loadMs: number }
+  /** Voice activity detection progress, 0 to 1. */
+  | { type: 'vad'; jobId: number; progress: number }
+  | { type: 'chunks'; jobId: number; method: ChunkMethod; count: number; speechSeconds: number; vadMs: number }
   | {
       type: 'segments'
       jobId: number

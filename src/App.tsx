@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Dropzone } from './components/Dropzone'
 import { TranscriptEditor } from './components/TranscriptEditor'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
-import { chunkAudio } from './lib/chunk'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
 import { downloadExport, formatClock, toVtt, type ExportFormat } from './lib/export'
 import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
@@ -10,7 +9,7 @@ import { newId } from './lib/segments'
 import { Transcriber } from './lib/transcriber'
 import type { ModelTier, Project, Segment } from './lib/types'
 
-type Phase = 'idle' | 'decoding' | 'loading' | 'transcribing' | 'done' | 'cancelled' | 'error'
+type Phase = 'idle' | 'decoding' | 'loading' | 'finding' | 'transcribing' | 'done' | 'cancelled' | 'error'
 
 interface Job {
   phase: Phase
@@ -22,6 +21,14 @@ interface Job {
   /** Wall-clock time of the latest progress update, for the ETA. */
   lastUpdate?: number
   error?: string
+  vadProgress?: number
+  /** Seconds of audio the VAD marked as speech. */
+  speechSeconds?: number
+  /** Run summary shown when a job finishes. */
+  elapsed?: number
+  audioSeconds?: number
+  model?: string
+  device?: string
 }
 
 const transcriber = new Transcriber()
@@ -73,7 +80,7 @@ export default function App() {
   }, [])
 
   const model = device && tier ? modelFor(tier, device) : null
-  const busy = job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'transcribing'
+  const busy = job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'finding' || job.phase === 'transcribing'
 
   const runJob = useCallback(
     async (p: Project) => {
@@ -84,19 +91,27 @@ export default function App() {
         const audio = await decodeToMono16k(p.media)
         const duration = audio.length / SAMPLE_RATE
         setProject((cur) => (cur?.id === p.id ? { ...cur, duration } : cur))
-        const chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE })
-        const fromChunk = Math.max(0, chunks.findIndex((c) => c.end / SAMPLE_RATE > p.processedSeconds + 0.01))
 
         setJob({ phase: 'loading', projectId: p.id })
         await transcriber.load(choice, (loaded, total) =>
           setJob((j) => ({ ...j, download: { loaded, total } })),
         )
 
-        setJob({ phase: 'transcribing', projectId: p.id, startedAt: performance.now(), startedFrom: p.processedSeconds })
+        setJob({ phase: 'finding', projectId: p.id, vadProgress: 0 })
         const { cancelled } = await transcriber.run({
           audio,
-          chunks,
-          fromChunk,
+          fromSeconds: p.processedSeconds,
+          onVad: (vadProgress) => setJob((j) => ({ ...j, vadProgress })),
+          onChunks: ({ speechSeconds, method, vadMs }) => {
+            console.info(`Chunking: ${method} in ${Math.round(vadMs)} ms, ${speechSeconds.toFixed(1)} s of speech`)
+            setJob((j) => ({
+              ...j,
+              phase: 'transcribing',
+              speechSeconds,
+              startedAt: performance.now(),
+              startedFrom: p.processedSeconds,
+            }))
+          },
           // Reuse an earlier detection so a resumed job stays in one language.
           language: p.language === 'auto' ? (p.detectedLanguage ?? 'auto') : p.language,
           lastSegment: p.segments.at(-1),
@@ -111,7 +126,15 @@ export default function App() {
           },
         })
         if (!cancelled) setProject((cur) => (cur?.id === p.id ? { ...cur, complete: true } : cur))
-        setJob({ phase: cancelled ? 'cancelled' : 'done', projectId: p.id })
+        setJob((j) => ({
+          phase: cancelled ? 'cancelled' : 'done',
+          projectId: p.id,
+          speechSeconds: j.speechSeconds,
+          elapsed: j.startedAt ? (performance.now() - j.startedAt) / 1000 : undefined,
+          audioSeconds: duration - p.processedSeconds,
+          model: choice.label,
+          device: choice.device,
+        }))
       } catch (err) {
         console.error(err)
         setJob({ phase: 'error', projectId: p.id, error: err instanceof Error ? err.message : String(err) })
@@ -327,6 +350,13 @@ function Status({ job, project }: { job: Job; project: Project }) {
         </div>
       )
     }
+    case 'finding':
+      return (
+        <div className="status">
+          <p>Finding speech… {Math.round((job.vadProgress ?? 0) * 100)}%</p>
+          <progress value={job.vadProgress ?? 0} max={1} />
+        </div>
+      )
     case 'transcribing': {
       const done = project.processedSeconds
       const total = project.duration || 1
@@ -344,7 +374,18 @@ function Status({ job, project }: { job: Job; project: Project }) {
       )
     }
     case 'done':
-      return <p className="status ok">Done. Click any line to edit it, then export.</p>
+      return (
+        <div className="status ok">
+          <p>Done. Click any line to edit it, then export.</p>
+          {job.elapsed !== undefined && job.audioSeconds !== undefined && job.elapsed > 0 && (
+            <p className="muted small">
+              {formatClock(job.audioSeconds)} of audio in {formatClock(job.elapsed)} (
+              {(job.audioSeconds / job.elapsed).toFixed(1)}× real time) · {job.model} on {job.device === 'webgpu' ? 'WebGPU' : 'WASM'}
+              {job.speechSeconds !== undefined && ` · ${formatClock(job.speechSeconds)} of speech`}
+            </p>
+          )}
+        </div>
+      )
     case 'cancelled':
       return <p className="status muted">Stopped. You can resume where it left off.</p>
     case 'error':

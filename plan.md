@@ -223,7 +223,7 @@ Always show the download size before fetching, and allow cancelling.
 - [x] ASR worker: Transformers.js v4 + Whisper in a Web Worker, WebGPU with WASM fallback
 - [x] Switch to WebGPU + large-v3-turbo, log the real-time factor (first number below)
 - [x] Audio decode + resample to 16 kHz mono (Web Audio; mp4/m4a with AAC works). ffmpeg.wasm fallback for odd codecs still to do
-- [ ] Silero VAD chunking. For now an energy-based splitter cuts at the quietest point in each ≤28 s window and skips silent chunks; compare against Silero later
+- [x] Silero VAD chunking (`onnx-community/silero-vad`, 2.2 MB, WASM in the ASR worker). Speech regions are grouped into ≤28 s chunks and silence is never sent to Whisper. Batched as 16 parallel streams: ~1.1 s for a 4:39 file. The energy splitter remains as a fallback if the VAD model can't load
 - [x] Stream partial results into a transcript view (click a time to seek, edit inline, live captions on video)
 - [x] SRT, VTT and TXT export (unit tested)
 - [ ] Measure on 3 devices and write the numbers into this plan (1 of 3 done)

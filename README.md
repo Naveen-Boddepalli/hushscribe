@@ -9,7 +9,7 @@ See [plan.md](plan.md) for the product plan, milestones and current measurements
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # unit tests (export formats, chunking, segment cleanup)
+npm test           # unit tests (export formats, VAD chunking, segment cleanup)
 npm run build      # production build in dist/
 npx vite preview   # serve the build (registers the offline service worker)
 ```
@@ -19,7 +19,8 @@ Chrome or Edge on desktop gives the fast WebGPU path. Other browsers fall back t
 ## How it works
 
 - `src/lib/audio.ts`: decode any file the browser can read into 16 kHz mono samples
-- `src/lib/chunk.ts`: split into ≤28 s chunks at quiet points, skip silence
+- `src/workers/vad.ts` + `src/lib/vad.ts`: Silero VAD finds speech, which is grouped into ≤28 s chunks; silence is skipped
+- `src/lib/chunk.ts`: energy-based fallback chunker if the VAD model can't load
 - `src/workers/asr.worker.ts`: Transformers.js Whisper pipeline (WebGPU or WASM), language detection, streams segments back
 - `src/lib/models.ts`: model tiers and the per-device auto-pick
 - `src/lib/db.ts`: projects (media + transcript) in IndexedDB
