@@ -10,6 +10,7 @@ interface RunOptions {
   language: string
   lastSegment?: Segment
   onSegments: (segments: Segment[], audioDone: number, chunkIndex: number) => void
+  onLanguage?: (code: string) => void
 }
 
 /** Thin promise wrapper around the ASR worker. One job at a time. */
@@ -51,6 +52,7 @@ export class Transcriber {
       this.onMessage = (m) => {
         if ('jobId' in m && m.jobId !== jobId) return
         if (m.type === 'segments') opts.onSegments(m.segments, m.audioDone, m.chunkIndex)
+        else if (m.type === 'language') opts.onLanguage?.(m.code)
         else if (m.type === 'done') resolve({ cancelled: m.cancelled })
         else if (m.type === 'error') reject(new Error(m.message))
       }

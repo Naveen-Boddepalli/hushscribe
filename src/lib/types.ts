@@ -18,7 +18,10 @@ export interface Project {
   /** Original file, kept so the player works after a reload. */
   media: Blob
   duration: number
+  /** Language the user picked, or 'auto'. */
   language: string
+  /** Set when language was 'auto' and detection ran. */
+  detectedLanguage?: string
   tier: ModelTier
   segments: Segment[]
   /** Seconds of audio transcribed so far; lets an interrupted job resume. */

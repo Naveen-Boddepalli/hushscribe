@@ -1,0 +1,10 @@
+{
+  "name": "Hushscribe",
+  "short_name": "Hushscribe",
+  "description": "Free, private transcription and subtitles that run entirely in your browser.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141317",
+  "theme_color": "#3a5bd9",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

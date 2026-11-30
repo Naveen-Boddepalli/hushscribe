@@ -1,20 +1,17 @@
 /// <reference lib="webworker" />
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
 import { SAMPLE_RATE } from '../lib/audio'
+import { detectLanguage } from '../lib/language'
 import { dropRepeats, toSegments, type RawChunk } from '../lib/segments'
 import type { ModelChoice } from '../lib/models'
 import type { FromWorker, ToWorker } from './protocol'
+import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
+import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 
 declare const self: DedicatedWorkerGlobalScope
 
-// Self-hosted ONNX Runtime (see scripts/copy-ort.mjs): no third-party CDN.
-const ortBase = new URL('/ort/', self.location.origin).href
-if (env.backends.onnx.wasm) {
-  env.backends.onnx.wasm.wasmPaths = {
-    mjs: `${ortBase}ort-wasm-simd-threaded.asyncify.mjs`,
-    wasm: `${ortBase}ort-wasm-simd-threaded.asyncify.wasm`,
-  }
-}
+// Serve ONNX Runtime from our own origin (bundled by Vite), never a CDN.
+env.backends.onnx.wasm!.wasmPaths = { mjs: ortMjsUrl, wasm: ortWasmUrl }
 env.allowLocalModels = false
 
 let asr: AutomaticSpeechRecognitionPipeline | null = null
@@ -58,8 +55,19 @@ async function load(model: ModelChoice) {
 
 async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
   if (!asr) throw new Error('Model not loaded')
-  const { jobId, audio, chunks, language } = msg
+  const { jobId, audio, chunks } = msg
+  let { language } = msg
   let last = msg.lastSegment
+
+  if (language === 'auto') {
+    // Detect once from the first chunk with speech, then keep it for the whole
+    // file so the transcript doesn't flip languages mid-way.
+    const first = chunks.slice(msg.fromChunk).find((c) => !c.silent)
+    const code = first ? await detectLanguage(asr, audio.subarray(first.start, first.end)) : null
+    language = code ?? 'en'
+    post({ type: 'language', jobId, code: language })
+  }
+
   for (let i = msg.fromChunk; i < chunks.length; i++) {
     if (cancelled.has(jobId)) {
       cancelled.delete(jobId)
@@ -74,7 +82,7 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
       const out = await asr(audio.subarray(c.start, c.end), {
         return_timestamps: true,
         task: 'transcribe',
-        ...(language === 'auto' ? {} : { language }),
+        language,
       })
       const result = Array.isArray(out) ? out[0] : out
       const raw = (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]

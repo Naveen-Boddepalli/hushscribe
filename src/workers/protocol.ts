@@ -27,5 +27,6 @@ export type FromWorker =
       /** Seconds of audio processed so far (including skipped silence). */
       audioDone: number
     }
+  | { type: 'language'; jobId: number; code: string }
   | { type: 'done'; jobId: number; cancelled: boolean }
   | { type: 'error'; message: string; jobId?: number }

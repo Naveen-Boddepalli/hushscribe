@@ -93,8 +93,10 @@ export default function App() {
           audio,
           chunks,
           fromChunk,
-          language: p.language,
+          // Reuse an earlier detection so a resumed job stays in one language.
+          language: p.language === 'auto' ? (p.detectedLanguage ?? 'auto') : p.language,
           lastSegment: p.segments.at(-1),
+          onLanguage: (code) => setProject((cur) => (cur?.id === p.id ? { ...cur, detectedLanguage: code } : cur)),
           onSegments: (segs, audioDone) =>
             setProject((cur) =>
               cur?.id === p.id
@@ -262,6 +264,12 @@ export default function App() {
                   <audio ref={mediaRef} src={mediaUrl} controls onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)} />
                 ))}
               <h2 className="p-title">{project.name}</h2>
+              <p className="muted small">
+                {languageName(project.language === 'auto' ? project.detectedLanguage : project.language) ?? 'Detecting language…'}
+                {project.language === 'auto' && project.detectedLanguage && ' (detected)'}
+                {' · '}
+                {device ? modelFor(project.tier, device).label : project.tier}
+              </p>
               <Status job={job} project={project} />
               <div className="actions">
                 {busy && job.phase === 'transcribing' && (
@@ -337,6 +345,9 @@ function Status({ job, project }: { job: Job; project: Project }) {
       return <p className="status error">Something went wrong: {job.error}</p>
   }
 }
+
+const languageName = (code?: string) =>
+  code ? (LANGUAGES.find(([c]) => c === code)?.[1] ?? new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code) : null
 
 const mb = (b: number) => (b / 1e6).toFixed(0)
 
