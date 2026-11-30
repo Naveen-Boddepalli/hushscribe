@@ -143,3 +143,10 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 }
 .burn-note { align-self: center; }
 .error-text { color: var(--err); }
+.edit-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.edit-bar .follow { margin-left: 4px; }
+.hint { margin: 0; }
+.seg-tools { display: flex; gap: 2px; opacity: 0; transition: opacity .1s; }
+.seg:hover .seg-tools, .seg:focus-within .seg-tools { opacity: 1; }
+.seg-tools button { border: 0; background: none; padding: 0 6px; color: var(--muted); font-size: 15px; line-height: 1.6; cursor: pointer; }
+.seg-tools button:hover { color: var(--text); }

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BurnButton } from './components/BurnButton'
 import { Dropzone } from './components/Dropzone'
-import { TranscriptEditor } from './components/TranscriptEditor'
+import { TranscriptEditor, type EditorActions } from './components/TranscriptEditor'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
+import { History, mergeWithNext, remove, setText, splitAt } from './lib/edit'
 import { downloadExport, formatClock, toVtt, type ExportFormat } from './lib/export'
 import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
 import { newId } from './lib/segments'
@@ -185,11 +186,65 @@ export default function App() {
     refreshList()
   }
 
-  const editSegment = useCallback((id: string, text: string) => {
-    setProject((cur) =>
-      cur ? { ...cur, updatedAt: Date.now(), segments: cur.segments.map((s) => (s.id === id ? { ...s, text } : s)) } : cur,
-    )
+  // Every transcript edit goes through `edit` so it can be undone.
+  const history = useRef(new History())
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
+  const syncHistory = useCallback(() => {
+    setCanUndo(history.current.canUndo)
+    setCanRedo(history.current.canRedo)
   }, [])
+
+  const edit = useCallback(
+    (fn: (segs: Segment[]) => Segment[]) => {
+      // Updaters may run twice in dev; fn is pure and History.push ignores repeats.
+      setProject((cur) => {
+        if (!cur) return cur
+        const next = fn(cur.segments)
+        if (next === cur.segments) return cur
+        history.current.push(cur.segments)
+        return { ...cur, segments: next, updatedAt: Date.now() }
+      })
+      queueMicrotask(syncHistory)
+    },
+    [syncHistory],
+  )
+
+  const undoRedo = useCallback(
+    (dir: 'undo' | 'redo') => {
+      const cur = latest.current
+      if (!cur) return
+      const segs = dir === 'undo' ? history.current.undo(cur.segments) : history.current.redo(cur.segments)
+      if (!segs) return
+      const next = { ...cur, segments: segs, updatedAt: Date.now() }
+      latest.current = next
+      setProject(next)
+      syncHistory()
+    },
+    [syncHistory],
+  )
+
+  const projectId = project?.id
+  useEffect(() => {
+    history.current.clear()
+    syncHistory()
+  }, [projectId, syncHistory])
+
+  // Undo/redo shortcuts when not typing in a field (a line handles its own).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
+      if (!(e.metaKey || e.ctrlKey)) return
+      const k = e.key.toLowerCase()
+      if (k === 'z' || k === 'y') {
+        e.preventDefault()
+        undoRedo(k === 'y' || e.shiftKey ? 'redo' : 'undo')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undoRedo])
 
   const seek = useCallback((t: number) => {
     const m = mediaRef.current
@@ -197,6 +252,29 @@ export default function App() {
     m.currentTime = t
     void m.play()
   }, [])
+
+  const editorActions = useMemo<EditorActions>(
+    () => ({
+      onSeek: seek,
+      onEdit: (id, text) => edit((segs) => setText(segs, id, text)),
+      onSplit: (id, text, offset, rightId) =>
+        edit((segs) => {
+          const s1 = setText(segs, id, text)
+          return splitAt(s1, id, offset, rightId)?.segments ?? s1
+        }),
+      onMergePrev: (id, text) =>
+        edit((segs) => {
+          const s1 = setText(segs, id, text)
+          const i = s1.findIndex((s) => s.id === id)
+          if (i < 0) return s1 // text was cleared, so the line is already gone
+          return i > 0 ? mergeWithNext(s1, s1[i - 1].id) : s1
+        }),
+      onMergeNext: (id, text) => edit((segs) => mergeWithNext(setText(segs, id, text), id)),
+      onDelete: (id) => edit((segs) => remove(segs, id)),
+      onUndo: () => undoRedo('undo'),
+    }),
+    [seek, edit, undoRedo],
+  )
 
   const mediaUrl = useMemo(() => (project ? URL.createObjectURL(project.media) : null), [project?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => void (mediaUrl && URL.revokeObjectURL(mediaUrl)), [mediaUrl])
@@ -317,15 +395,24 @@ export default function App() {
                 ))}
                 {isVideo && <BurnButton project={project} disabled={busy} />}
               </div>
-              <label className="follow small">
-                <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow playback
-              </label>
+              <div className="edit-bar">
+                <button onClick={() => undoRedo('undo')} disabled={!canUndo} title="Undo (⌘Z / Ctrl+Z)">
+                  Undo
+                </button>
+                <button onClick={() => undoRedo('redo')} disabled={!canRedo} title="Redo (⇧⌘Z / Ctrl+Y)">
+                  Redo
+                </button>
+                <label className="follow small">
+                  <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow playback
+                </label>
+              </div>
+              <p className="muted small hint">Enter splits a line at the cursor · Backspace at the start joins it to the line above</p>
             </div>
             <div className="editor">
               {project.segments.length === 0 ? (
                 <p className="muted empty">{busy ? 'Text will appear here as it is transcribed…' : 'No speech found.'}</p>
               ) : (
-                <TranscriptEditor segments={project.segments} activeId={activeId} follow={follow} onSeek={seek} onEdit={editSegment} />
+                <TranscriptEditor segments={project.segments} activeId={activeId} follow={follow} actions={editorActions} />
               )}
             </div>
           </section>

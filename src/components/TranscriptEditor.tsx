@@ -1,17 +1,34 @@
-import { memo, useEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { formatClock } from '../lib/export'
+import { newId } from '../lib/segments'
 import type { Segment } from '../lib/types'
 
+export interface EditorActions {
+  onSeek: (seconds: number) => void
+  onEdit: (id: string, text: string) => void
+  /** Commit `text` to the line, then split it at `offset` (in normalised text). */
+  onSplit: (id: string, text: string, offset: number, rightId: string) => void
+  /** Commit `text` to the line, then join it onto the line before it. */
+  onMergePrev: (id: string, text: string) => void
+  /** Commit `text` to the line, then join the next line onto it. */
+  onMergeNext: (id: string, text: string) => void
+  onDelete: (id: string) => void
+  onUndo: () => void
+}
+
 interface Props {
+  actions: EditorActions
   segments: Segment[]
   activeId: string | null
   follow: boolean
-  onSeek: (seconds: number) => void
-  onEdit: (id: string, text: string) => void
 }
 
-export function TranscriptEditor({ segments, activeId, follow, onSeek, onEdit }: Props) {
+type Focus = { id: string; offset: number }
+
+export function TranscriptEditor({ segments, activeId, follow, actions }: Props) {
   const listRef = useRef<HTMLOListElement>(null)
+  const pendingFocus = useRef<Focus | null>(null)
+  const setFocus = useCallback((f: Focus) => void (pendingFocus.current = f), [])
 
   useEffect(() => {
     if (!follow || !activeId || !listRef.current) return
@@ -20,10 +37,28 @@ export function TranscriptEditor({ segments, activeId, follow, onSeek, onEdit }:
     listRef.current.querySelector(`[data-id="${activeId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [activeId, follow])
 
+  // Put the caret where a split or merge left off, once the new rows exist.
+  useLayoutEffect(() => {
+    const f = pendingFocus.current
+    if (!f) return
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-id="${f.id}"] .text`)
+    if (!el) return
+    pendingFocus.current = null
+    setCaret(el, f.offset)
+  }, [segments])
+
   return (
     <ol className="transcript" ref={listRef}>
-      {segments.map((s) => (
-        <Row key={s.id} segment={s} active={s.id === activeId} onSeek={onSeek} onEdit={onEdit} />
+      {segments.map((s, i) => (
+        <Row
+          key={s.id}
+          segment={s}
+          prev={segments[i - 1]}
+          isLast={i === segments.length - 1}
+          active={s.id === activeId}
+          actions={actions}
+          setFocus={setFocus}
+        />
       ))}
     </ol>
   )
@@ -31,39 +66,111 @@ export function TranscriptEditor({ segments, activeId, follow, onSeek, onEdit }:
 
 const Row = memo(function Row({
   segment,
+  prev,
+  isLast,
   active,
-  onSeek,
-  onEdit,
+  actions,
+  setFocus,
 }: {
   segment: Segment
+  prev?: Segment
+  isLast: boolean
   active: boolean
-  onSeek: (s: number) => void
-  onEdit: (id: string, text: string) => void
+  actions: EditorActions
+  setFocus: (f: Focus) => void
 }) {
+  const id = segment.id
   return (
-    <li className={active ? 'seg active' : 'seg'} data-id={segment.id}>
-      <button className="ts" onClick={() => onSeek(segment.start)} title="Play from here">
+    <li className={active ? 'seg active' : 'seg'} data-id={id}>
+      <button className="ts" onClick={() => actions.onSeek(segment.start)} title={`Play from here (${formatClock(segment.start)}–${formatClock(segment.end)})`}>
         {formatClock(segment.start)}
       </button>
       <div
+        // Remount when the text changes from outside (undo, split, merge) so
+        // the DOM never holds stale edits.
+        key={segment.text}
         className="text"
         contentEditable="plaintext-only"
         suppressContentEditableWarning
         spellCheck
         onBlur={(e) => {
           const text = e.currentTarget.textContent ?? ''
-          if (text !== segment.text) onEdit(segment.id, text)
+          if (text !== segment.text) actions.onEdit(id, text)
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === 'Escape') {
+          const el = e.currentTarget
+          const text = el.textContent ?? ''
+          const sel = window.getSelection()
+          const collapsed = !!sel && sel.isCollapsed
+          const caret = getCaret(el)
+          const mod = e.metaKey || e.ctrlKey
+
+          if (e.key === 'Escape') {
             e.preventDefault()
-            if (e.key === 'Escape') e.currentTarget.textContent = segment.text
-            e.currentTarget.blur()
+            el.textContent = segment.text
+            el.blur()
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            const offset = normOffset(text, caret)
+            if (collapsed && offset > 0 && offset < normText(text).length) {
+              const rightId = newId()
+              actions.onSplit(id, text, offset, rightId)
+              setFocus({ id: rightId, offset: 0 })
+            } else el.blur()
+          } else if (e.key === 'Backspace' && collapsed && caret === 0 && prev) {
+            e.preventDefault()
+            actions.onMergePrev(id, text)
+            setFocus({ id: prev.id, offset: prev.text.length + (normText(text) ? 1 : 0) })
+          } else if (e.key === 'Delete' && collapsed && caret === text.length && !isLast) {
+            e.preventDefault()
+            actions.onMergeNext(id, text)
+            setFocus({ id, offset: normText(text).length })
+          } else if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey && text === segment.text) {
+            // Nothing typed here yet: undo the last transcript edit instead.
+            e.preventDefault()
+            actions.onUndo()
           }
         }}
       >
         {segment.text}
       </div>
+      <span className="seg-tools">
+        {!isLast && (
+          <button onClick={() => actions.onMergeNext(id, segment.text)} title="Join with the next line" aria-label="Join with next line">
+            ⤓
+          </button>
+        )}
+        <button onClick={() => actions.onDelete(id)} title="Delete this line" aria-label="Delete line">
+          ×
+        </button>
+      </span>
     </li>
   )
 })
+
+const normText = (t: string) => t.replace(/\s+/g, ' ').trim()
+/** Caret offset in the raw text → offset in the whitespace-normalised text. */
+const normOffset = (t: string, caret: number) => t.slice(0, caret).replace(/\s+/g, ' ').trimStart().length
+
+function getCaret(el: HTMLElement): number {
+  const sel = window.getSelection()
+  if (!sel || !sel.rangeCount || !el.contains(sel.anchorNode)) return -1
+  const r = sel.getRangeAt(0)
+  const pre = r.cloneRange()
+  pre.selectNodeContents(el)
+  pre.setEnd(r.endContainer, r.endOffset)
+  return pre.toString().length
+}
+
+function setCaret(el: HTMLElement, offset: number) {
+  el.focus()
+  const node = el.firstChild
+  const sel = window.getSelection()
+  if (!sel) return
+  const range = document.createRange()
+  if (node && node.nodeType === Node.TEXT_NODE) range.setStart(node, Math.min(offset, node.textContent?.length ?? 0))
+  else range.setStart(el, 0)
+  range.collapse(true)
+  sel.removeAllRanges()
+  sel.addRange(range)
+}
