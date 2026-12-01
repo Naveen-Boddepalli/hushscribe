@@ -7,9 +7,9 @@ Drafts for launching Hushscribe. Nothing here has been posted. Replace `[SITE]` 
 
 ## Before launch (your decisions and accounts)
 
-1. **Create the Vercel project** from the GitHub repo. `vercel.json` already holds the build command and headers, and turns off Vercel's own Git deploys: CI deploys after the tests pass. Add `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` as repository secrets.
+1. **Create the Vercel project** from the GitHub repo. `vercel.json` already holds the build command and headers, and `package.json` pins Node 24. Vercel deploys every push to `main` to production and gives other branches and pull requests a preview.
    Vercel exposes the production domain at build time, so canonical links, the sitemap and the share image use your real address automatically.
-2. **Pick the address.** Check that the name and domain are free and that no trademark clashes (plan, top). With a custom domain, also set it as the `SITE_URL` repository variable so canonical links use it.
+2. **Pick the address.** Check that the name and domain are free and that no trademark clashes (plan, top). With a custom domain, also set `SITE_URL` in the Vercel project's environment variables so canonical links use it.
 3. **Decide whether to make the repo public** (plan §11, question 1). The code is MIT-licensed (`LICENSE`), but the repo is still private, so the posts below do **not** say "open source".
    - If you open it: make the repo public, then use the optional "Source" lines in the posts. Mediabunny stays MPL 2.0.
    - **Skip r/selfhosted unless the code is public.** People there expect something they can run themselves.

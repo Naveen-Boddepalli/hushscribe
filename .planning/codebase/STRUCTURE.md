@@ -24,7 +24,7 @@ hushscribe/
 │   ├── ui/                  # Reusable generic UI primitives (Menu, Range, Tabs, Toaster, toast)
 │   └── workers/             # Dedicated ES module Web Workers (ASR, Silero VAD, speaker diarization)
 ├── test-media/              # Gitignored local audio samples for manual/benchmark runs
-├── .github/                 # CI/CD workflows (lint/test/build, Playwright E2E, Vercel deploy, Dependabot)
+├── .github/                 # CI/CD workflows (lint/test/build, Playwright E2E, Dependabot)
 ├── .planning/               # GSD planning and codebase analysis documents
 ├── vercel.json             # Hosting headers (COOP/COEP cross-origin isolation, immutable assets, no-cache SW)
 ├── package.json             # Scripts, React 19 / Transformers.js / Mediabunny / Vite 8 / Vitest 5 deps

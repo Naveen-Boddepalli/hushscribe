@@ -9,6 +9,7 @@ non_destructive = true
 [ci]
 include_dependabot = true
 include_k8s = false  # also controls whether `hx check` verifies k8s/ manifests
+include_deploy = false  # Vercel builds and deploys from Git on every push to main
 default_branch = "main"
 pin_actions = true
 # harden = true          # add permissions, concurrency, job timeouts and persist-credentials: false to an existing ci.yml

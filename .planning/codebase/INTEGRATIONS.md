@@ -45,7 +45,7 @@ last_mapped_at: 2026-12-01
 - None — No user accounts, sign-in, session cookies, or identity tokens exist in the application (`site/content.ts`, `README.md`).
 
 **CI/CD Deployment Credentials:**
-- GitHub Actions repository secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` in `.github/workflows/ci.yml` authorize automated `vercel` CLI deployments (`deploy_vercel` job skips gracefully when unset).
+- Vercel's GitHub integration deploys every push to `main` (previews for other branches); `.heurix.toml` sets `include_deploy = false` so CI has no deploy job.
 
 ## Monitoring & Observability
 
@@ -64,7 +64,6 @@ last_mapped_at: 2026-12-01
 - **GitHub Actions** (`.github/workflows/ci.yml`, `.github/workflows/heurix.yml`), generated and drift-checked with **Heurix** (`.heurix.toml`, `Naveen-Boddepalli/heurix`):
   - `test` job: Runs `npm ci`, `npm run lint` (`oxlint`), `npm run build` (`tsc -b && vite build`), and `npm test` (`vitest run`) on `ubuntu-latest` with Node `24.x`.
   - `test-e2e` job: Caches `e2e/.profile` (keyed on `src/lib/models.ts`) via `actions/cache`, ensures Google Chrome is available, and executes `npm run test:e2e` (`e2e/offline.mjs`).
-  - `deploy_vercel` job: Uses `npx --yes vercel@68.0.0` (`pull`, `build`, `deploy --prebuilt`) to deploy to production (`main`) or a preview (PRs from this repo) when `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are set.
   - `heurix` workflow (`.github/workflows/heurix.yml`): Runs `hx check --security` on workflow, `.heurix.toml`, `.nvmrc`, `package.json`, or `package-lock.json` changes.
   - **Dependabot** (`.github/dependabot.yml`): Weekly update PRs for `github-actions` and `npm`.
   - All GitHub Actions are pinned to full commit SHAs with `persist-credentials: false` and `contents: read` permissions.
@@ -77,10 +76,10 @@ last_mapped_at: 2026-12-01
 **Optional env vars:**
 - `URL` / `SITE_URL` (`site/plugin.ts`) — Overrides canonical origin for static HTML pages, Open Graph metadata, `sitemap.xml`, and `robots.txt`.
 - `HEADED` (`e2e/offline.mjs`, `e2e/bench.mjs`, `scripts/readme-media.mjs`) — Runs Playwright Chrome visibly instead of headless.
-- `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (`.github/workflows/ci.yml`) — Enables CI deployment to Vercel. Optional repository variable `SITE_URL` sets the canonical address for a custom domain.
+- Optional `SITE_URL` (Vercel project environment variable) sets the canonical address for a custom domain. Deploys come from Vercel's Git integration, so CI holds no deploy secrets.
 
 **Secrets location:**
-- GitHub Actions repository secrets (for CI Vercel deployments only). No `.env`, key, or credential files exist in the repository.
+- No deploy secrets in GitHub Actions (Vercel deploys from Git). No `.env`, key, or credential files exist in the repository.
 
 ## Webhooks & Callbacks
 

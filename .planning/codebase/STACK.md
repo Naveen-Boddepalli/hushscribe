@@ -71,7 +71,7 @@ last_mapped_at: 2026-12-01
 - `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` — TypeScript project references separating browser source (`src/`) from Node build scripts (`vite.config.ts`, `site/`).
 - `.oxlintrc.json` — Oxlint config enabling `react`, `typescript`, and `oxc` plugins with `react/rules-of-hooks` (`error`) and `react/only-export-components` (`warn`).
 - `.nvmrc` — Specifies Node `24`.
-- `vercel.json` — Configures the Vercel build (`npm run build`, output `dist`, trailing slashes, Git deploys off), COOP/COEP headers, security headers, and `Cache-Control` policies.
+- `vercel.json` — Configures the Vercel build (`npm run build`, output `dist`, trailing slashes), COOP/COEP headers, security headers, and `Cache-Control` policies. Vercel deploys from Git on every push to `main`.
 - `.heurix.toml` — Configures Heurix (`hx`) policy for `.github/workflows/ci.yml` and `.github/dependabot.yml`.
 - `.claude/launch.json` — Local server launch configurations (`dev` on port 5173, `preview` on port 4173, `dev-ui` on port 5174).
 
