@@ -60,7 +60,7 @@ export function splitAt(segs: Segment[], id: string, offset: number, rightId = n
     const a = s.words.slice(0, best + 1)
     const b = s.words.slice(best + 1)
     const left: Segment = { ...s, text: joinWords(a), end: a[a.length - 1].end, words: a }
-    const right: Segment = { id: rightId, text: joinWords(b), start: b[0].start, end: s.end, words: b }
+    const right: Segment = { id: rightId, text: joinWords(b), start: b[0].start, end: s.end, words: b, speaker: s.speaker }
     return { segments: replaceAt(segs, i, 1, left, right), newId: right.id }
   }
 
@@ -69,7 +69,7 @@ export function splitAt(segs: Segment[], id: string, offset: number, rightId = n
   if (!head || !tail) return null
   const cut = s.start + (s.end - s.start) * (offset / s.text.length)
   const left: Segment = { ...s, text: head, end: cut, words: undefined }
-  const right: Segment = { id: rightId, text: tail, start: cut, end: s.end }
+  const right: Segment = { id: rightId, text: tail, start: cut, end: s.end, speaker: s.speaker }
   return { segments: replaceAt(segs, i, 1, left, right), newId: right.id }
 }
 

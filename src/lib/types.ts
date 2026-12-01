@@ -15,6 +15,14 @@ export interface Segment {
   text: string
   /** Word timings, when the model produced them. Kept in step with `text`. */
   words?: Word[]
+  /** Speaker id (see Project.speakers), once speakers have been found. */
+  speaker?: string
+}
+
+/** A voice found by diarization; the user can rename it. */
+export interface Speaker {
+  id: string
+  name: string
 }
 
 /** Readability rules for subtitle lines. */
@@ -64,4 +72,8 @@ export interface Project {
   rules?: SubtitleRules
   /** Burned-in caption look and output frame; defaults when unset. */
   captions?: CaptionSettings
+  /** Speakers found in the recording, in order of first appearance. */
+  speakers?: Speaker[]
+  /** 'translate' makes an English version of non-English speech. */
+  task?: 'transcribe' | 'translate'
 }
