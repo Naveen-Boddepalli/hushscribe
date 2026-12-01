@@ -1,5 +1,3 @@
-import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny'
-
 export const SAMPLE_RATE = 16000
 
 /** Seconds resampled per step, and the overlap on each side that hides seams between steps. */
@@ -95,6 +93,8 @@ class Output {
  * read the file or the browser can't decode its audio codec.
  */
 export async function streamDecode(file: Blob): Promise<Float32Array | null> {
+  // Loaded on demand so the app's first load stays small (the MP4 export shares it).
+  const { ALL_FORMATS, AudioSampleSink, BlobSource, Input } = await import('mediabunny')
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   try {
     const track = await input.getPrimaryAudioTrack()
