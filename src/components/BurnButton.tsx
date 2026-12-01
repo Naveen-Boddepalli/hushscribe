@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { CaptionSettings } from '../lib/captionStyle'
 import { downloadBlob, formatClock, stripExt } from '../lib/export'
-import type { Project } from '../lib/types'
+import type { Project, Speaker } from '../lib/types'
 
 type State =
   | { kind: 'idle' }
@@ -10,7 +10,7 @@ type State =
   | { kind: 'error'; message: string }
 
 /** Export an MP4 with the captions burned into the picture, exactly as previewed. */
-export function BurnButton({ project, settings, disabled }: { project: Project; settings: CaptionSettings; disabled: boolean }) {
+export function BurnButton({ project, settings, speakers, disabled }: { project: Project; settings: CaptionSettings; speakers?: Speaker[]; disabled: boolean }) {
   const [state, setState] = useState<State>({ kind: 'idle' })
   const abort = useRef<AbortController | null>(null)
 
@@ -22,7 +22,7 @@ export function BurnButton({ project, settings, disabled }: { project: Project; 
       // Loaded on demand: the muxer is only needed for this export.
       const { burnCaptions, canBurn } = await import('../lib/burn')
       if (!(await canBurn())) throw new Error('This browser cannot encode video (no WebCodecs H.264). Try a recent Chrome, Edge or Safari, or export ASS for a video editor.')
-      const r = await burnCaptions(project.media, project.segments, settings, (progress) => setState({ kind: 'working', progress }), ac.signal)
+      const r = await burnCaptions(project.media, project.segments, settings, (progress) => setState({ kind: 'working', progress }), ac.signal, speakers)
       if (ac.signal.aborted) return setState({ kind: 'idle' })
       downloadBlob(r.blob, `${stripExt(project.name)}-captioned.mp4`)
       console.info(`Burned captions: ${r.width}×${r.height}, ${(r.ms / 1000).toFixed(1)} s, ${(r.blob.size / 1e6).toFixed(1)} MB`)

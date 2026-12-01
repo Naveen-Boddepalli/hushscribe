@@ -1,6 +1,7 @@
 import { fontInfo, nearestWeight, type CaptionStyle } from './captionStyle'
 import { buildCues, type Cue } from './cues'
-import type { Segment } from './types'
+import { speakerName } from './speakers'
+import type { Segment, Speaker } from './types'
 import { wrapLines } from './wrap'
 
 /** '#rrggbb' + opacity → ASS '&HAABBGGRR' (ASS alpha 00 is opaque). */
@@ -45,7 +46,7 @@ function cueLines(cue: Cue, style: CaptionStyle, width: number, px: number): str
  * closely as ASS allows, for editors such as Premiere, DaVinci Resolve,
  * Aegisub or VLC. The highlighted word is written as one event per word.
  */
-export function toAss(segments: Segment[], style: CaptionStyle, width = 1920, height = 1080): string {
+export function toAss(segments: Segment[], style: CaptionStyle, width = 1920, height = 1080, speakers?: Speaker[]): string {
   const px = Math.round((style.size / 100) * Math.min(width, height))
   const font = fontInfo(style.font)
   const fontName = font.family.replace(/ Variable$/, '')
@@ -59,35 +60,44 @@ export function toAss(segments: Segment[], style: CaptionStyle, width = 1920, he
   const margin = Math.round((width * (1 - style.maxWidth)) / 2)
   const pos = `{\\an5\\pos(${Math.round(style.x * width)},${Math.round(style.y * height)})}`
 
-  const hl = assColor(style.highlightColor).slice(0, 2) + assColor(style.highlightColor).slice(4) // &HBBGGRR, no alpha
-  const mark = (w: string) => {
-    if (style.highlight === 'color') return `{\\c${hl}&}${w}{\\r}`
-    if (style.highlight === 'scale') return `{\\c${hl}&\\fscx114\\fscy114}${w}{\\r}`
-    // A thick outline in the highlight colour reads as a box behind the word.
-    if (style.highlight === 'box') return `{\\3c${hl}&\\bord${Math.round(px * 0.18)}\\shad0}${w}{\\r}`
-    return w
-  }
-  const render = (lines: string[][], active: number) => {
+  const noAlpha = (hex: string) => assColor(hex).slice(0, 2) + assColor(hex).slice(4) // &HBBGGRR
+  const hl = noAlpha(style.highlightColor)
+  const render = (cue: Cue, lines: string[][], active: number) => {
+    // Speaker colour applies to the whole caption; after a highlighted word, reset back to it.
+    const base = cue.color ? `\\c${noAlpha(cue.color)}&` : ''
+    const back = `{\\r${base}}`
+    const mark = (w: string) => {
+      if (style.highlight === 'color') return `{\\c${hl}&}${w}${back}`
+      if (style.highlight === 'scale') return `{\\c${hl}&\\fscx114\\fscy114}${w}${back}`
+      // A thick outline in the highlight colour reads as a box behind the word.
+      if (style.highlight === 'box') return `{\\3c${hl}&\\bord${Math.round(px * 0.18)}\\shad0}${w}${back}`
+      return w
+    }
     let n = 0
-    return lines.map((l) => l.map((w) => (n++ === active ? mark(w) : w)).join(' ')).join('\\N')
+    const body = lines.map((l) => l.map((w) => (n++ === active ? mark(w) : w)).join(' ')).join('\\N')
+    const label = cue.label ? `{\\fs${Math.round(px * 0.55)}}${escape(style.uppercase ? cue.label.toUpperCase() : cue.label)}\\N${back}` : ''
+    return (base ? `{${base}}` : '') + label + body
   }
 
   const events: string[] = []
-  const add = (start: number, end: number, text: string) => {
-    if (end - start >= 0.01) events.push(`Dialogue: 0,${assTime(start)},${assTime(end)},Default,,0,0,0,,${pos}${text}`)
+  const add = (start: number, end: number, text: string, name: string) => {
+    if (end - start >= 0.01) events.push(`Dialogue: 0,${assTime(start)},${assTime(end)},Default,${name.replace(/,/g, ' ')},0,0,0,,${pos}${text}`)
   }
-  for (const cue of buildCues(segments, style.wordsPerCaption)) {
+  const who = { speakers, colors: style.speakerColors, names: style.speakerNames }
+  for (const cue of buildCues(segments, style.wordsPerCaption, who)) {
+    // The actor field names the speaker, which editors like Aegisub can filter on.
+    const name = speakerName(speakers, cue.speaker)
     const lines = cueLines(cue, style, width, px)
     const perWord = style.highlight !== 'none' && lines.flat().length === cue.words.length
     if (!perWord) {
-      add(cue.start, cue.end, render(lines, -1))
+      add(cue.start, cue.end, render(cue, lines, -1), name)
       continue
     }
-    if (cue.words[0].start > cue.start) add(cue.start, cue.words[0].start, render(lines, -1))
+    if (cue.words[0].start > cue.start) add(cue.start, cue.words[0].start, render(cue, lines, -1), name)
     cue.words.forEach((w, i) => {
       const from = Math.max(cue.start, w.start)
       const to = i + 1 < cue.words.length ? cue.words[i + 1].start : cue.end
-      add(from, Math.min(to, cue.end), render(lines, i))
+      add(from, Math.min(to, cue.end), render(cue, lines, i), name)
     })
   }
 

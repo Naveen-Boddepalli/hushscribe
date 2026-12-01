@@ -5,12 +5,13 @@ import { buildCues, cueAt, type Cue } from '../lib/cues'
 import { formatClock } from '../lib/export'
 import { loadFont } from '../lib/fonts'
 import { drawFrame, frameGeometry } from '../lib/frame'
-import type { Segment } from '../lib/types'
+import type { Segment, Speaker } from '../lib/types'
 
 interface Props {
   mediaRef: RefObject<(HTMLVideoElement & HTMLAudioElement) | null>
   src: string
   segments: Segment[]
+  speakers?: Speaker[]
   settings: CaptionSettings
   onTime: (t: number) => void
   onMove: (x: number, y: number) => void
@@ -40,7 +41,7 @@ function nearestCue(cues: Cue[], t: number): Cue | null {
  * captions drawn by the same renderer as the MP4 export. Drag the caption
  * to move it; click elsewhere to play or pause.
  */
-export function CaptionStage({ mediaRef, src, segments, settings, onTime, onMove }: Props) {
+export function CaptionStage({ mediaRef, src, segments, speakers, settings, onTime, onMove }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [dims, setDims] = useState({ w: 16, h: 9 })
   const [playing, setPlaying] = useState(false)
@@ -53,7 +54,10 @@ export function CaptionStage({ mediaRef, src, segments, settings, onTime, onMove
   const redraw = useRef<() => void>(() => {})
 
   const { style, framing } = settings
-  const cues = useMemo(() => buildCues(segments, style.wordsPerCaption), [segments, style.wordsPerCaption])
+  const cues = useMemo(
+    () => buildCues(segments, style.wordsPerCaption, { speakers, colors: style.speakerColors, names: style.speakerNames }),
+    [segments, speakers, style.wordsPerCaption, style.speakerColors, style.speakerNames],
+  )
   const g = useMemo(() => frameGeometry(dims.w, dims.h, framing), [dims, framing])
 
   // Redraw once the caption font has arrived (canvas won't wait for it).

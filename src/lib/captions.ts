@@ -23,6 +23,8 @@ interface PlacedWord {
 interface Layout {
   px: number
   lineHeight: number
+  /** Speaker name above the lines, when the cue has one. */
+  label: { text: string; x: number; y: number; px: number } | null
   lines: { y: number; left: number; width: number; words: PlacedWord[] }[]
   bounds: Rect
 }
@@ -63,8 +65,11 @@ export function layoutCaption(ctx: Ctx, cue: Cue, style: CaptionStyle, width: nu
 
   const lineHeight = px * 1.22
   const margin = Math.min(width, height) * 0.04
-  const blockH = breaks.length * lineHeight
-  const top = clamp(style.y * height - blockH / 2, margin, height - margin - blockH)
+  const labelPx = px * 0.55
+  const labelH = cue.label ? labelPx * 1.5 : 0
+  const blockH = labelH + breaks.length * lineHeight
+  const blockTop = clamp(style.y * height - blockH / 2, margin, height - margin - blockH)
+  const top = blockTop + labelH
   const lines = breaks.map((from, li) => {
     const to = li + 1 < breaks.length ? breaks[li + 1] : items.length
     const lw = runWidth(from, to)
@@ -81,7 +86,8 @@ export function layoutCaption(ctx: Ctx, cue: Cue, style: CaptionStyle, width: nu
   const pad = style.box ? px * 0.35 : px * 0.15
   const minLeft = Math.min(...lines.map((l) => l.left))
   const maxRight = Math.max(...lines.map((l) => l.left + l.width))
-  return { px, lineHeight, lines, bounds: { x: minLeft - pad, y: top, w: maxRight - minLeft + pad * 2, h: blockH } }
+  const label = cue.label ? { text: style.uppercase ? cue.label.toUpperCase() : cue.label, x: (minLeft + maxRight) / 2, y: blockTop + labelH * 0.45, px: labelPx } : null
+  return { px, lineHeight, label, lines, bounds: { x: minLeft - pad, y: blockTop, w: maxRight - minLeft + pad * 2, h: blockH } }
 }
 
 /**
@@ -92,7 +98,7 @@ export function layoutCaption(ctx: Ctx, cue: Cue, style: CaptionStyle, width: nu
 export function drawCaption(ctx: Ctx, cue: Cue | null, t: number, style: CaptionStyle, width: number, height: number): Rect | null {
   if (!cue?.words.length) return null
   ctx.save()
-  const { px, lineHeight, lines, bounds } = layoutCaption(ctx, cue, style, width, height)
+  const { px, lineHeight, label, lines, bounds } = layoutCaption(ctx, cue, style, width, height)
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
   ctx.lineJoin = 'round'
@@ -111,6 +117,27 @@ export function drawCaption(ctx: Ctx, cue: Cue | null, t: number, style: Caption
   let n = 0
   const outline = (style.outline / 100) * px
   const shadow = (style.shadow / 100) * px
+  const textColor = cue.color ?? style.color
+
+  if (label) {
+    // Small name tag in the caption's own font, over a box when the style uses boxes.
+    ctx.save()
+    ctx.font = fontCss(style, label.px)
+    ctx.textAlign = 'center'
+    if (style.box) {
+      const w = ctx.measureText(label.text).width + label.px * 0.8
+      ctx.fillStyle = rgba(style.boxColor, style.boxOpacity)
+      roundRect(ctx, label.x - w / 2, label.y - label.px * 0.7, w, label.px * 1.4, label.px * 0.3)
+    }
+    if (outline > 0) {
+      ctx.lineWidth = (style.outline / 100) * label.px
+      ctx.strokeStyle = style.outlineColor
+      ctx.strokeText(label.text, label.x, label.y)
+    }
+    ctx.fillStyle = textColor
+    ctx.fillText(label.text, label.x, label.y)
+    ctx.restore()
+  }
 
   for (const l of lines) {
     for (const w of l.words) {
@@ -138,7 +165,7 @@ export function drawCaption(ctx: Ctx, cue: Cue | null, t: number, style: Caption
         ctx.strokeText(w.text, w.x, l.y)
         ctx.shadowColor = 'transparent'
       }
-      ctx.fillStyle = isActive && (style.highlight === 'color' || style.highlight === 'scale') ? style.highlightColor : style.color
+      ctx.fillStyle = isActive && (style.highlight === 'color' || style.highlight === 'scale') ? style.highlightColor : textColor
       ctx.fillText(w.text, w.x, l.y)
       ctx.restore()
     }

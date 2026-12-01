@@ -601,6 +601,7 @@ export default function App() {
                     mediaRef={mediaRef}
                     src={mediaUrl}
                     segments={project.segments}
+                    speakers={shownSpeakers}
                     settings={captions}
                     onTime={setCurrentTime}
                     onMove={moveCaption}
@@ -654,13 +655,13 @@ export default function App() {
                   onClick={() => {
                     const v = mediaRef.current
                     const g = isVideo && v?.videoWidth ? frameGeometry(v.videoWidth, v.videoHeight, captions.framing) : { width: 1920, height: 1080 }
-                    const text = toAss(project.segments, captions.style, g.width, g.height)
+                    const text = toAss(project.segments, captions.style, g.width, g.height, shownSpeakers)
                     downloadBlob(new Blob([text], { type: 'text/x-ssa' }), `${stripExt(project.name)}.ass`)
                   }}
                 >
                   ASS
                 </button>
-                {isVideo && <BurnButton project={project} settings={captions} disabled={busy} />}
+                {isVideo && <BurnButton project={project} settings={captions} speakers={shownSpeakers} disabled={busy} />}
               </div>
               <div className="edit-bar">
                 <button onClick={() => undoRedo('undo')} disabled={!canUndo} title="Undo (⌘Z / Ctrl+Z)">
@@ -695,7 +696,7 @@ export default function App() {
                 onFix={() => edit((segs) => fixSegments(segs, rules, project.duration))}
                 onNext={nextIssue}
               />
-              {isVideo && <CaptionPanel settings={captions} onChange={setCaptions} />}
+              {isVideo && <CaptionPanel settings={captions} onChange={setCaptions} hasSpeakers={shownSpeakers.length > 1} />}
               <p className="muted small hint">Enter splits a line at the cursor · Backspace at the start joins it to the line above</p>
             </div>
             <Timeline

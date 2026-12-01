@@ -29,6 +29,10 @@ export interface CaptionStyle {
   maxWidth: number
   /** Words on screen at once: 0 shows whole transcript lines. */
   wordsPerCaption: number
+  /** Each speaker's captions in their own colour (once speakers are found). */
+  speakerColors: boolean
+  /** The speaker's name above the first caption of each turn. */
+  speakerNames: boolean
 }
 
 export interface FontInfo {
@@ -82,6 +86,8 @@ const base: CaptionStyle = {
   y: 0.8,
   maxWidth: 0.84,
   wordsPerCaption: 0,
+  speakerColors: false,
+  speakerNames: false,
 }
 
 export interface Preset {

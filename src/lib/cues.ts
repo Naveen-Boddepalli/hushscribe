@@ -1,4 +1,5 @@
-import type { Segment, Word } from './types'
+import { speakerColor, speakerName } from './speakers'
+import type { Segment, Speaker, Word } from './types'
 import { retextWords } from './words'
 
 /** One caption on screen: a run of words with their times. */
@@ -6,6 +7,26 @@ export interface Cue {
   start: number
   end: number
   words: Word[]
+  /** Speaker id of the line this caption came from. */
+  speaker?: string
+  /** Speaker colour for the text, when captions are coloured by speaker. */
+  color?: string
+  /** Speaker name shown above the caption (first line of a turn). */
+  label?: string
+}
+
+export interface SpeakerOptions {
+  speakers?: Speaker[]
+  colors?: boolean
+  names?: boolean
+}
+
+/** Speaker colours lifted towards white so they read over video. */
+export function captionColor(hex: string): string {
+  const n = parseInt(hex.slice(1), 16)
+  const lift = (c: number) => Math.round(c + (255 - c) * 0.35)
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(lift)
+  return '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('')
 }
 
 const SENTENCE_END = /[.!?…。！？,;:，、]$/
@@ -24,13 +45,20 @@ function lineWords(s: Segment): Word[] {
  * caption; otherwise lines are cut into groups of up to that many words,
  * ending a group early at punctuation so phrases stay together.
  */
-export function buildCues(segments: Segment[], wordsPerCaption: number): Cue[] {
+export function buildCues(segments: Segment[], wordsPerCaption: number, who: SpeakerOptions = {}): Cue[] {
   const cues: Cue[] = []
+  let prevSpeaker: string | undefined
   for (const s of segments) {
     const words = lineWords(s)
     if (!words.length) continue
+    // Speaker look for every caption cut from this line.
+    const turn = s.speaker !== prevSpeaker
+    prevSpeaker = s.speaker
+    const hex = who.colors && who.speakers?.length ? speakerColor(who.speakers, s.speaker) : undefined
+    const name = who.names && turn ? speakerName(who.speakers, s.speaker) : ''
+    const look = { ...(s.speaker ? { speaker: s.speaker } : {}), ...(hex ? { color: captionColor(hex) } : {}), ...(name ? { label: name } : {}) }
     if (wordsPerCaption <= 0) {
-      cues.push({ start: s.start, end: s.end, words })
+      cues.push({ start: s.start, end: s.end, words, ...look })
       continue
     }
     const groups: Word[][] = []
@@ -47,7 +75,7 @@ export function buildCues(segments: Segment[], wordsPerCaption: number): Cue[] {
     groups.forEach((g, i) => {
       const start = i === 0 ? Math.min(s.start, g[0].start) : g[0].start
       const end = i === groups.length - 1 ? s.end : groups[i + 1][0].start
-      cues.push({ start, end: Math.max(end, start), words: g })
+      cues.push({ start, end: Math.max(end, start), words: g, ...look })
     })
   }
   return cues

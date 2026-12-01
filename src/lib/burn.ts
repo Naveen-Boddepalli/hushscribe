@@ -17,7 +17,7 @@ import { drawCaption } from './captions'
 import { buildCues, cueAt } from './cues'
 import { loadFont } from './fonts'
 import { drawFrame, frameGeometry } from './frame'
-import type { Segment } from './types'
+import type { Segment, Speaker } from './types'
 
 export interface BurnResult {
   blob: Blob
@@ -44,10 +44,11 @@ export async function burnCaptions(
   settings: CaptionSettings,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
+  speakers?: Speaker[],
 ): Promise<BurnResult> {
   const t0 = performance.now()
   const { style, framing } = settings
-  const cues = buildCues(segments, style.wordsPerCaption)
+  const cues = buildCues(segments, style.wordsPerCaption, { speakers, colors: style.speakerColors, names: style.speakerNames })
   await loadFont(style, segments.map((x) => x.text).join(''))
   const input = new Input({ source: new BlobSource(media), formats: [MP4, QTFF, WEBM, MATROSKA] })
   const track = await input.getPrimaryVideoTrack()

@@ -15,6 +15,8 @@ import { preloadFonts } from '../lib/fonts'
 interface Props {
   settings: CaptionSettings
   onChange: (s: CaptionSettings) => void
+  /** Speaker options only make sense once two or more speakers are found. */
+  hasSpeakers?: boolean
 }
 
 const STORE = 'hushscribe.presets'
@@ -29,7 +31,7 @@ function loadSaved(): Preset[] {
 }
 
 const same = (a: CaptionStyle, b: CaptionStyle) =>
-  (Object.keys(a) as (keyof CaptionStyle)[]).every((k) => k === 'x' || k === 'y' || a[k] === b[k])
+  (Object.keys(a) as (keyof CaptionStyle)[]).every((k) => k === 'x' || k === 'y' || k === 'speakerColors' || k === 'speakerNames' || a[k] === b[k])
 
 const POSITIONS: [string, number][] = [
   ['Top', 0.15],
@@ -50,7 +52,7 @@ const FITS: [Fit, string][] = [
 ]
 
 /** Caption look (presets, font, colours, position) and the export frame shape. */
-export function CaptionPanel({ settings, onChange }: Props) {
+export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
   const { style, framing } = settings
   const [saved, setSaved] = useState(loadSaved)
   const [naming, setNaming] = useState<string | null>(null)
@@ -60,7 +62,7 @@ export function CaptionPanel({ settings, onChange }: Props) {
 
   const set = (patch: Partial<CaptionStyle>) => onChange({ ...settings, style: { ...style, ...patch } })
   const setFrame = (patch: Partial<CaptionSettings['framing']>) => onChange({ ...settings, framing: { ...framing, ...patch } })
-  const apply = (p: Preset) => set({ ...p.style })
+  const apply = (p: Preset) => set({ ...p.style, speakerColors: style.speakerColors, speakerNames: style.speakerNames })
   const persist = (list: Preset[]) => {
     setSaved(list)
     localStorage.setItem(STORE, JSON.stringify(list))
@@ -162,6 +164,12 @@ export function CaptionPanel({ settings, onChange }: Props) {
           <input type="checkbox" checked={style.uppercase} onChange={(e) => set({ uppercase: e.target.checked })} /> ALL CAPS
         </label>
         <span />
+        <label className="small row" title={hasSpeakers ? undefined : 'Find speakers first (Speakers panel)'}>
+          <input type="checkbox" disabled={!hasSpeakers} checked={style.speakerColors} onChange={(e) => set({ speakerColors: e.target.checked })} /> Colour by speaker
+        </label>
+        <label className="small row" title={hasSpeakers ? undefined : 'Find speakers first (Speakers panel)'}>
+          <input type="checkbox" disabled={!hasSpeakers} checked={style.speakerNames} onChange={(e) => set({ speakerNames: e.target.checked })} /> Speaker names
+        </label>
 
         <label className="small color">
           Text
