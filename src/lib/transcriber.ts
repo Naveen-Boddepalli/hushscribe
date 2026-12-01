@@ -6,6 +6,7 @@ interface RunOptions {
   audio: Float32Array
   fromSeconds: number
   language: string
+  task?: 'transcribe' | 'translate'
   lastSegment?: Segment
   rules: SubtitleRules
   onSegments: (segments: Segment[], audioDone: number, chunkIndex: number) => void
@@ -68,6 +69,7 @@ export class Transcriber {
           audio,
           fromSeconds: opts.fromSeconds,
           language: opts.language,
+          task: opts.task ?? 'transcribe',
           lastSegment: opts.lastSegment,
           rules: opts.rules,
         },

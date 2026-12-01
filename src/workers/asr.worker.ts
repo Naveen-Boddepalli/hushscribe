@@ -114,7 +114,7 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
     const end = c.end / SAMPLE_RATE
     const out = await asr(audio.subarray(c.start, c.end), {
       return_timestamps: 'word',
-      task: 'transcribe',
+      task: msg.task,
       language,
     })
     const result = Array.isArray(out) ? out[0] : out

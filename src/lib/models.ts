@@ -57,6 +57,14 @@ export function modelFor(tier: ModelTier, info: DeviceInfo): ModelChoice {
   }
 }
 
+/**
+ * Model for a job. large-v3-turbo was fine-tuned without translation data
+ * and translates poorly, so English translations use Whisper small instead.
+ */
+export function modelForTask(tier: ModelTier, info: DeviceInfo, task: 'transcribe' | 'translate' = 'transcribe'): ModelChoice {
+  return modelFor(task === 'translate' && tier === 'best' ? 'balanced' : tier, info)
+}
+
 /** §5 auto-pick: WebGPU + ≥8 GB → best, WebGPU → balanced, otherwise fast. */
 export function defaultTier(info: DeviceInfo): ModelTier {
   if (!info.webgpu) return 'fast'

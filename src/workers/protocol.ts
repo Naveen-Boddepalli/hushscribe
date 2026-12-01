@@ -12,6 +12,8 @@ export type ToWorker =
       /** Skip audio before this point (resume support). */
       fromSeconds: number
       language: string
+      /** 'translate' outputs English (Whisper's built-in translation). */
+      task: 'transcribe' | 'translate'
       lastSegment?: Segment
       rules: SubtitleRules
     }
