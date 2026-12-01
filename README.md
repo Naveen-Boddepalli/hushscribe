@@ -254,6 +254,22 @@ Hushscribe is a static site. `netlify.toml` holds the build command and the requ
 
 Any static host that can set those headers works. One exception: Cloudflare Pages caps files at 25 MiB, and the ONNX Runtime WASM file is 26.9 MB. Canonical links and the sitemap use Netlify's `URL` variable, or `SITE_URL` elsewhere.
 
+### CI/CD
+
+The workflows are generated and kept in sync by [Heurix](https://github.com/Naveen-Boddepalli/heurix) (`hx`), configured in [`.heurix.toml`](.heurix.toml). Node's version comes from [`.nvmrc`](.nvmrc).
+
+| Workflow | Runs on | What it does |
+| --- | --- | --- |
+| [CI](.github/workflows/ci.yml) · `test` | Push and PR to `main` | `npm ci`, lint, type-check and build, unit tests |
+| [CI](.github/workflows/ci.yml) · `test-e2e` | Push and PR to `main` | The offline test in Google Chrome (WASM on GitHub's CPU runners); the speech model is cached between runs |
+| [CI](.github/workflows/ci.yml) · `deploy` | After both test jobs | Netlify production deploy from `main`, preview deploys for PRs. Skipped until the `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` secrets are set |
+| [Heurix](.github/workflows/heurix.yml) | Changes to workflows, `.heurix.toml`, `.nvmrc` or `package.json` | `hx check --security`: fails on drift between the workflows and the repo, or on workflow security issues |
+| [Dependabot](.github/dependabot.yml) | Weekly | Updates npm packages and the SHA-pinned actions |
+
+Docs-only changes (`docs/`, `launch/`, Markdown) skip CI. To change a workflow, edit `.heurix.toml` and run `hx generate`; hand edits survive regeneration when marked `# @heurix:preserve`. After adding an action, run `hx pin` to pin it to a commit SHA, and run `hx check --security` before pushing.
+
+To deploy from CI instead of Netlify's own Git builds, add the two secrets (a personal access token from Netlify's user settings, and the site's ID), then stop builds in Netlify (**Site configuration → Build & deploy → Stop builds**) so it doesn't deploy twice.
+
 ## Roadmap
 
 Done: the MVP, the editor, burned-in captions, speakers and translation, the PWA and launch site, and the gap check against the plan. See [plan.md](plan.md) for the details and the measurements.

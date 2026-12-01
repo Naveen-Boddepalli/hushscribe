@@ -1,0 +1,103 @@
+# Heurix Configuration Policy (.heurix.toml)
+# Deterministic CI/CD, Dependabot, and Kubernetes policy configuration.
+
+[engine]
+runner = "ubuntu-latest"
+non_destructive = true
+# templates_dir = ".heurix/templates"  # Repo-local Jinja2 override directory (contained inside repo)
+
+[ci]
+include_dependabot = true
+include_k8s = false  # also controls whether `hx check` verifies k8s/ manifests
+default_branch = "main"
+pin_actions = true
+# harden = true          # add permissions, concurrency, job timeouts and persist-credentials: false to an existing ci.yml
+timeout_minutes = 20   # timeout-minutes for generated jobs
+paths_ignore = ["docs/**", "launch/**", "**/*.md"]  # skip CI when only these files change
+# paths = ["src/**", "tests/**"]         # run CI only for these files (replaces the monorepo filter)
+#
+# [ci.action_shas]
+# "actions/checkout" = "<40-char-commit-sha>"
+#
+# [ci.runners]
+# test-apps-web = "ubuntu-24.04-arm"
+# deploy_vercel = "ubuntu-latest"
+#
+# [[ci.steps.pre_test]]
+# name = "Pre-test check"
+# run = "echo Running pre-test hooks"
+#
+# [[ci.steps.post_test]]
+# name = "Post-test cleanup"
+# run = "echo Done"
+
+[overrides]
+# Force specific runtime versions if desired:
+# python = "3.12"
+# node = "20.x"
+
+# [matrix]
+# os = ["ubuntu-latest", "macos-latest"]
+# python = ["3.11", "3.12"]
+
+# [jobs.test]  # Also supports any [jobs.<id>]
+# runner = "ubuntu-latest"
+# [[jobs.test.pre_steps]]
+# name = "Job pre-step"
+# run = "echo pre"
+# [[jobs.test.post_steps]]
+# name = "Job post-step"
+# run = "echo post"
+
+# [services]
+# exclude = ["redis"]
+
+# [env]
+# APP_ENV = "ci"
+
+# [secrets]
+# test = ["TEST_API_TOKEN"]
+# deploy = ["VERCEL_TOKEN"]
+
+# [linters]
+# enabled = true
+# python = true
+# node = true
+# go = true
+# rust = true
+# cpp = true
+
+# [kubernetes]  # Alias: [k8s]
+# replicas = 2
+# namespace = "production"
+# image = "my-app:latest"
+# port = 8000
+# service_type = "ClusterIP"  # ClusterIP | NodePort | LoadBalancer
+#
+# [kubernetes.resources.requests]
+# cpu = "100m"
+# memory = "256Mi"
+#
+# [kubernetes.resources.limits]
+# cpu = "500m"
+# memory = "512Mi"
+#
+# [kubernetes.liveness_probe]
+# enabled = true
+# type = "httpGet"  # httpGet | tcpSocket | exec
+# path = "/health"
+# initial_delay_seconds = 15
+# period_seconds = 10
+#
+# [kubernetes.readiness_probe]
+# enabled = true
+# type = "httpGet"
+# path = "/health"
+# initial_delay_seconds = 5
+# period_seconds = 10
+#
+# [kubernetes.hpa]
+# enabled = true
+# min_replicas = 2
+# max_replicas = 10
+# target_cpu_utilization = 80

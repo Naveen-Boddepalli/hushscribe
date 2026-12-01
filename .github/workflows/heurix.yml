@@ -1,0 +1,43 @@
+# Fails when the CI workflow drifts from the repository (runtime, package
+# manager, scripts) or any workflow has a security issue: excessive token
+# permissions, unpinned actions, template injection, persisted credentials.
+# Run the same check locally with `hx check --security`.
+name: Heurix
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/**
+      - .heurix.toml
+      - .nvmrc
+      - package.json
+      - package-lock.json
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/**
+      - .heurix.toml
+      - .nvmrc
+      - package.json
+      - package-lock.json
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  heurix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - name: Check workflows for drift and security issues
+        uses: Naveen-Boddepalli/heurix@c607dde9feb0f5b9805e3e3bc119d04ddaa0a94e  # v0.5.0
+        with:
+          security: true
