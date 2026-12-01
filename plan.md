@@ -222,7 +222,7 @@ Always show the download size before fetching, and allow cancelling.
 - [x] Scaffold Vite + React + TypeScript with COOP/COEP headers (`netlify.toml`; dev and preview servers send them too). Not deployed yet: see the hosting note below.
 - [x] ASR worker: Transformers.js v4 + Whisper in a Web Worker, WebGPU with WASM fallback
 - [x] Switch to WebGPU + large-v3-turbo, log the real-time factor (first number below)
-- [x] Audio decode + resample to 16 kHz mono (Web Audio; mp4/m4a with AAC works). ffmpeg.wasm fallback for odd codecs still to do
+- [x] Audio decode + resample to 16 kHz mono. Now streamed with Mediabunny + WebCodecs (see the gap check below), with Web Audio as the fallback; ffmpeg.wasm turned out not to be needed
 - [x] Silero VAD chunking (`onnx-community/silero-vad`, 2.2 MB, WASM in the ASR worker). Speech regions are grouped into ≤28 s chunks and silence is never sent to Whisper. Batched as 16 parallel streams: ~1.1 s for a 4:39 file. The energy splitter remains as a fallback if the VAD model can't load
 - [x] Stream partial results into a transcript view (click a time to seek, edit inline, live captions on video)
 - [x] SRT, VTT and TXT export (unit tested)
@@ -239,7 +239,7 @@ Always show the download size before fetching, and allow cancelling.
 - [x] **Waveform timeline:** peaks stored with the project (100/s, ~360 KB per hour). Drag a line's edges to retime it, drag the middle to move it, click to seek, zoom with buttons or ⌘/Ctrl + scroll, "Fit" for the whole file. Lines that break the rules are outlined
 - [x] **Karaoke highlight** of the spoken word in the transcript (CSS Custom Highlight API, no DOM changes)
 - [x] **Find and replace** (⌘F), with in-place highlights and one-step "Replace all"
-- [ ] Not yet: snapping timeline edges to word boundaries, a virtualised transcript list for very long files (all rows are in the DOM today), keyboard shortcuts for nudging times
+- [x] Edges snap to word boundaries and neighbouring lines (Alt drags freely); keyboard nudging on a focused timeline line; long transcripts skip layout for rows out of view (`content-visibility`), which covers the need for a virtualised list
 
 ### M3 Burned-in captions progress (started 2026-12-01)
 
@@ -251,7 +251,7 @@ Always show the download size before fetching, and allow cancelling.
 - [x] **Video shape:** original, 9:16, 1:1, 4:5 or 16:9, by cropping (with a slider for which part to keep) or fitting with black bars or a blurred fill. Exports are capped at 1080p
 - [x] **MP4 export** with the chosen style and shape, no watermark, with a Cancel button. A 60 s 1080×1920 clip exports in ~12 s with the Bold creator preset; landscape 16:9 with blurred fill in ~21 s (hidden browser pane, so likely lower bounds). Target was under 60 s
 - [x] **ASS export** with matching font, colours, outline, box and position; the highlighted word is written as one event per word
-- [ ] Not yet: the ffmpeg.wasm fallback for browsers without WebCodecs encoding (they get a message pointing to ASS instead), playback checks of exported files on iPhone, Android and social uploads, testing in Safari and Firefox, emoji/keyword highlighting (Later)
+- [ ] Not yet: playback checks of exported files on iPhone, Android and social uploads, testing in Safari and Firefox, emoji/keyword highlighting (Later). **Decided against** the ffmpeg.wasm export fallback: current Chrome, Edge, Safari and Firefox all ship WebCodecs, and a ~30 MB GPL/LGPL download for the rest isn't worth it. Browsers that can't encode get a clear message and the ASS export
 
 ### M4 Speakers + translate progress (started 2026-12-01)
 
@@ -259,7 +259,8 @@ Always show the download size before fetching, and allow cancelling.
 - [x] **Speaker editing:** "Find speakers" (detect, or pick 2–6), rename, merge ("same person"), reassign a single line or add a new speaker from the transcript, all undoable. Speaker colours on the transcript and the timeline
 - [x] **Exports with speakers:** TXT as one paragraph per turn ("Name (0:12)"), SRT names the speaker at each turn, VTT uses `<v Name>` voice spans
 - [x] **Translate to English** with Whisper's `translate` task: an "Output" choice on the start screen, or "Make an English version" on a finished non-English project (a new project, same recording). large-v3-turbo can't translate, so Best falls back to Balanced (Whisper small) for translation
-- [ ] Not yet: the acceptance test on **5 real interviews** (only synthetic voices so far, below), speaker colours or names in burned-in captions and ASS, overlapping speech shown as two speakers (each word gets one)
+- [x] Speaker colours and names in burned-in captions, the preview and ASS (the ASS actor field names the speaker too)
+- [ ] Not yet: the acceptance test on **5 real interviews** (only synthetic voices so far, below; needs recordings you have the rights to), overlapping speech shown as two speakers (each word gets one)
 
 **Speaker test (synthetic, macOS voices, 2026-12-01):** a 1:31 two-voice interview (17 turns) has 3.0% speaker error; a 1:46 three-voice interview with a phone-in caller (20 turns) has 3.7% error, and 33 of 36 transcript lines get the right speaker. The misses are the caller's first 4 s and her 2-word reply, where the segmentation model hears two similar female voices as one. Finding speakers takes ~4 s for 1:46 on the Mac with voice prints on WebGPU (~400 ms per print on WASM, ~95 ms on WebGPU, so roughly 2–3 minutes per hour of audio on WebGPU). Clean TTS voices are easy; real recordings with crosstalk and room noise will do worse, so measure on real interviews before promising accuracy.
 
@@ -289,6 +290,52 @@ Always show the download size before fetching, and allow cancelling.
   - record the hook video
   - submit the sitemap in Search Console
   - post
+
+### Gap check against the plan (2026-12-01)
+
+Went through §3–§9 item by item after M5. These were missing or partial, and are now done:
+
+- **Exports DOCX, JSON and Markdown** (§3 v1):
+  - DOCX and Markdown have one paragraph per speaker turn or pause, each starting with a timestamp and the speaker.
+  - JSON holds everything, including word timings.
+  - The DOCX is written by a tiny built-in ZIP writer, so there's no new dependency. macOS `textutil` reads it.
+- **Custom vocabulary** (§3 v1): names and jargon on the start screen are given to Whisper as a previous-text prompt (`<|startofprev|>`), which Transformers.js doesn't expose, so the worker builds the start tokens itself.
+  - Test clip: "Siobhan Kowalczyk", "Qwenzor", "Hushscribe".
+  - Without the list, Fast wrote "Sia Bhankowalkzik… Quinzapai line… her scribe".
+  - With it, both Fast and Balanced got all three right, and word timings stayed intact.
+- **Streaming decode** (§4 architecture, §7 memory):
+  - Audio is read in pieces with Mediabunny, mixed to mono and resampled 30 s at a time (native resampler, 0.25 s overlap).
+  - Only the 16 kHz result is kept: about 460 MB for 2 hours, instead of the whole file plus its full-rate audio.
+  - It matches the old Web Audio path (correlation 0.996–1.0, no offset, no seams at block edges) on m4a, wav, 48 kHz stereo AAC and 44.1 kHz stereo wav.
+  - It also opens WebM/Opus and MKV. Web Audio stays as the fallback.
+- **Speaker colours and names in captions** (M4 leftover), **snapping, nudging and long-list speed** (M2 leftovers): see those sections.
+- **Benchmark** (§7):
+  - `npm run bench -- <folder>` runs every clip that has a `.txt` reference through each model in Chrome.
+  - It prints word error rate (substitutions / deletions / insertions) and speed, and saves JSON.
+  - It's ready for the 20-clip test set once real clips exist.
+- **Creator loop** (§9): after an MP4 export, "Copy a credit line (optional)" copies a line for the post's description. Nothing is added to the video.
+
+**Benchmark run** (`long.m4a`, 4:39 of clean synthetic English, 774 words; headless Chrome on WebGPU, so speeds are lower than a focused tab):
+
+| Model | WER | Errors (sub / del / ins) | Speed |
+| --- | --- | --- | --- |
+| Fast (Whisper base) | 1.4% | 10 / 0 / 1 | 6.2× |
+| Balanced (Whisper small) | 0.3% | 2 / 0 / 0 | 3.1× |
+| Best (large-v3 turbo) | 0.1% | 1 / 0 / 0 | 3.7× |
+
+**1-hour file (M1 acceptance):**
+- The file: a 60:30 AAC file (the clip above repeated 13 times, 11 MB).
+- Result: it completed in one go without crashing the tab, using the streaming decoder and Fast on WebGPU.
+- Speed: **8.9×** real time, so the hour took about 6.8 minutes.
+- Accuracy: **1.3% WER** over 10,062 words. All errors were substitutions, and no text was lost or repeated across chunk boundaries.
+
+**Still open, and needs you:**
+- the 20-clip real-world test set
+- 5 real interviews for speaker accuracy
+- Windows and Android devices
+- playback checks on phones and social apps
+- Safari and Firefox testing
+- the launch items in M5
 
 ### Measurements so far
 
