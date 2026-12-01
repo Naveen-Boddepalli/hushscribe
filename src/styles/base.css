@@ -271,3 +271,14 @@ kbd {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* ---------- Dialogs (native <dialog>) ---------- */
+.dialog {
+  padding: 0; border: 1px solid var(--border-strong); border-radius: var(--r-xl); color: var(--text);
+  background: var(--glass); backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: var(--shadow-3), 0 0 0 1px rgb(0 0 0 / 0.2); max-width: calc(100vw - 24px); overflow: hidden;
+}
+.dialog[open] { animation: dialog-in var(--t-slow) var(--ease-spring) both; }
+.dialog::backdrop { background: rgb(5 5 10 / 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: fade-in var(--t) var(--ease) both; }
+:root[data-theme='light'] .dialog::backdrop { background: rgb(20 20 40 / 0.25); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(-8px) scale(0.97); } }

@@ -159,9 +159,10 @@ Each phase ships on its own, gets a before/after screenshot and is committed sep
 - Checks: unit tests, lint and the offline e2e test pass. The bundle grew by about 11 KB of gzipped JS and 7 KB of gzipped CSS.
 
 **Not done yet:**
-- ⌘K command palette and the `?` shortcuts sheet.
 - Sidebar collapsing to an icon rail.
 - Renaming a project in place.
 - Undo toast for deleting a project (it still asks to confirm).
 - Lighthouse pass.
 - Restyling the marketing site (`public/site.css`) to the same tokens.
+
+**Also done:** the ⌘K command palette (actions, edits, exports, panels, theme, projects, recent commands), the `?` shortcuts sheet and Space for play/pause.

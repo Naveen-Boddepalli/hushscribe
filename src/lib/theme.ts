@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 export type ThemeChoice = 'system' | 'dark' | 'light'
 const KEY = 'hushscribe.theme'
@@ -16,23 +16,39 @@ export function applyTheme(choice: ThemeChoice = storedTheme()) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f6f6fa' : '#09090e')
 }
 
-export function useTheme(): [ThemeChoice, (c: ThemeChoice) => void] {
-  const [choice, setChoice] = useState<ThemeChoice>(storedTheme)
-  useEffect(() => {
-    applyTheme(choice)
-    if (choice !== 'system') return
+// One shared choice, so the sidebar switch and the command palette stay in step.
+let current: ThemeChoice = storedTheme()
+const listeners = new Set<() => void>()
+let unwatch: (() => void) | null = null
+
+export function setTheme(c: ThemeChoice) {
+  current = c
+  localStorage.setItem(KEY, c)
+  applyTheme(c)
+  unwatch?.()
+  unwatch = null
+  if (c === 'system') {
     const m = media()
     const on = () => applyTheme('system')
     m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [choice])
-  return [
-    choice,
-    (c) => {
-      localStorage.setItem(KEY, c)
-      setChoice(c)
+    unwatch = () => m.removeEventListener('change', on)
+  }
+  listeners.forEach((l) => l())
+}
+
+export function useTheme(): [ThemeChoice, (c: ThemeChoice) => void] {
+  const choice = useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb)
+      return () => void listeners.delete(cb)
     },
-  ]
+    () => current,
+  )
+  // Start following the OS on first use when the choice is "system".
+  useEffect(() => {
+    if (current === 'system' && !unwatch) setTheme('system')
+  }, [])
+  return [choice, setTheme]
 }
 
 /** Changes whenever the resolved theme flips, so canvas drawings that read CSS colours can redraw. */

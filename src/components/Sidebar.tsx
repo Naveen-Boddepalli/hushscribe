@@ -1,7 +1,8 @@
-import { AudioLines, FileAudio, Film, Monitor, Moon, Plus, Search, ShieldCheck, Sun, Trash2 } from 'lucide-react'
+import { AudioLines, Command, FileAudio, Film, Monitor, Moon, Plus, Search, ShieldCheck, Sun, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { ProjectSummary } from '../lib/db'
 import { formatClock } from '../lib/export'
+import { MOD } from '../lib/keys'
 import { useTheme, type ThemeChoice } from '../lib/theme'
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
   onNew: () => void
   onOpen: (id: string) => void
   onDelete: (id: string) => void
+  onCommand: () => void
 }
 
 const THEMES: [ThemeChoice, typeof Sun, string][] = [
@@ -28,7 +30,7 @@ export function Logo() {
 }
 
 /** Brand, new-transcript button, the projects saved on this device, and the theme switch. */
-export function Sidebar({ projects, currentId, busy, onNew, onOpen, onDelete }: Props) {
+export function Sidebar({ projects, currentId, busy, onNew, onOpen, onDelete, onCommand }: Props) {
   const [query, setQuery] = useState('')
   const [theme, setTheme] = useTheme()
   const shown = useMemo(() => {
@@ -47,6 +49,9 @@ export function Sidebar({ projects, currentId, busy, onNew, onOpen, onDelete }: 
       </h1>
       <button className="new primary" onClick={() => !busy && onNew()} disabled={busy}>
         <Plus /> New transcript
+      </button>
+      <button className="cmdk-trigger" onClick={onCommand} aria-keyshortcuts="Meta+K Control+K">
+        <Command /> Search and commands <kbd>{MOD} K</kbd>
       </button>
 
       <h2 className="side-h">

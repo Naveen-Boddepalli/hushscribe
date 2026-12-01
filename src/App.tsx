@@ -1,13 +1,15 @@
-import { AudioLines, Captions, Clock, Cpu, Languages, ListChecks, Redo2, Search, Square, Undo2, Users, Play } from 'lucide-react'
+import { ArrowDown, AudioLines, Braces, Captions, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Monitor, Moon, Palette, Pause, Play, Plus, Redo2, Search, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { BurnButton } from './components/BurnButton'
+import { BURN_EVENT, BurnButton } from './components/BurnButton'
 import { CaptionPanel } from './components/CaptionPanel'
 import { CaptionStage } from './components/CaptionStage'
+import { CommandPalette, type Command } from './components/CommandPalette'
 import { ExportMenu, type ExportKind } from './components/ExportMenu'
 import { FindBar } from './components/FindBar'
 import { JobStatus, type Job } from './components/JobStatus'
 import { RulesPanel } from './components/RulesPanel'
+import { ShortcutsSheet } from './components/ShortcutsSheet'
 import { Sidebar } from './components/Sidebar'
 import { SpeakersPanel, type SpeakerJob } from './components/SpeakersPanel'
 import { StartScreen } from './components/StartScreen'
@@ -27,6 +29,8 @@ import { frameGeometry } from './lib/frame'
 import { defaultTier, detectDevice, LANGUAGES, modelForTask, type DeviceInfo } from './lib/models'
 import { newId } from './lib/segments'
 import { Transcriber } from './lib/transcriber'
+import { isTyping, MOD, ownsSpace } from './lib/keys'
+import { setTheme } from './lib/theme'
 import { Diarizer } from './lib/diarizer'
 import { activeSpeakers, applyDiarization, mergeSpeaker, nextSpeakerId, setSpeaker, speakerColor } from './lib/speakers'
 import { DEFAULT_RULES, type ModelTier, type Project, type Segment, type SubtitleRules } from './lib/types'
@@ -38,6 +42,14 @@ const diarizer = new Diarizer()
 const NO_SEGMENTS: Segment[] = []
 const storedSetting = (key: string) => localStorage.getItem(`hushscribe.${key}`)
 const storeSetting = (key: string, v: string) => localStorage.setItem(`hushscribe.${key}`, v)
+
+const PALETTE_EVENT = 'hushscribe:palette'
+
+/** Play or pause whichever media element is on screen. */
+function togglePlay() {
+  const m = document.querySelector<HTMLMediaElement>('.stage-video, .media-card audio')
+  if (m) void (m.paused ? m.play() : m.pause())
+}
 
 /** Swap screens with a cross-fade where the browser supports view transitions. */
 function withTransition(update: () => void) {
@@ -60,6 +72,8 @@ export default function App() {
   const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   const editorRef = useRef<HTMLDivElement>(null)
   const [findOpen, setFindOpen] = useState(false)
+  const [palette, setPalette] = useState<Command[] | null>(null)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
   useEffect(() => {
     void detectDevice().then((info) => {
@@ -255,10 +269,15 @@ export default function App() {
         history.current.push(cur.segments)
         return { ...cur, segments: next, updatedAt: Date.now() }
       })
-      queueMicrotask(syncHistory)
     },
-    [syncHistory],
+    [],
   )
+  // Refresh Undo/Redo once an edit has landed. React may run the updater above later
+  // than this call (always, for edits made outside a click, such as from ⌘K or after an await).
+  const segmentsNow = project?.segments
+  useEffect(() => {
+    syncHistory()
+  }, [segmentsNow, syncHistory])
 
   const undoRedo = useCallback(
     (dir: 'undo' | 'redo') => {
@@ -298,19 +317,31 @@ export default function App() {
     }
   }, [needsPeaks, projectId])
 
-  // Undo/redo shortcuts when not typing in a field (a line handles its own).
+  // App-wide shortcuts. Lines and fields handle their own keys while you type in them.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && latest.current) {
+      const mod = e.metaKey || e.ctrlKey
+      const k = e.key.toLowerCase()
+      if (mod && k === 'k') {
+        e.preventDefault()
+        setShortcutsOpen(false)
+        window.dispatchEvent(new Event(PALETTE_EVENT))
+        return
+      }
+      if (document.querySelector('dialog[open]')) return
+      if (mod && k === 'f' && latest.current) {
         e.preventDefault()
         setFindOpen(true)
         return
       }
-      const t = e.target as HTMLElement
-      if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
-      if (!(e.metaKey || e.ctrlKey)) return
-      const k = e.key.toLowerCase()
-      if (k === 'z' || k === 'y') {
+      if (isTyping(e.target)) return
+      if (e.key === '?' && !mod) {
+        e.preventDefault()
+        setShortcutsOpen(true)
+      } else if (e.key === ' ' && !mod && !ownsSpace(e.target) && mediaRef.current) {
+        e.preventDefault()
+        togglePlay()
+      } else if (mod && (k === 'z' || k === 'y')) {
         e.preventDefault()
         undoRedo(k === 'y' || e.shiftKey ? 'redo' : 'undo')
       }
@@ -505,8 +536,78 @@ export default function App() {
     toast({ kind: 'ok', title: `Saved ${base}.${kind}`, sub: `${project.segments.length} lines · check your downloads` })
   }
 
+  /** Everything the palette can do right now. Built when it opens, so it reads current state. */
+  const buildCommands = (): Command[] => {
+    const commands: Command[] = []
+    const add = (group: string, list: (Omit<Command, 'group'> | false | null | undefined)[]) => {
+      for (const c of list) if (c) commands.push({ ...c, group })
+    }
+    const hasLines = !!project && project.segments.length > 0
+    add('Actions', [
+      !busy && !!project && { id: 'new', label: 'New transcript', icon: Plus, keywords: 'start upload file drop', run: () => withTransition(() => setProject(null)) },
+      hasLines && isVideo && !busy && { id: 'burn', label: 'Export MP4 with captions', icon: Film, keywords: 'burn video render', run: () => window.dispatchEvent(new Event(BURN_EVENT)) },
+      !!project && busy && job.phase === 'transcribing' && { id: 'stop', label: 'Stop transcribing', icon: Square, run: () => transcriber.cancel() },
+      resumable && { id: 'resume', label: 'Resume transcription', icon: Play, run: () => runJob(project) },
+      canTranslate && { id: 'english', label: 'Make an English version', icon: Languages, keywords: 'translate', run: makeEnglishVersion },
+    ])
+    if (project) {
+      add('Edit', [
+        { id: 'play', label: 'Play / pause', icon: mediaRef.current?.paused === false ? Pause : Play, keys: 'Space', run: togglePlay },
+        canUndo && { id: 'undo', label: 'Undo', icon: Undo2, keys: `${MOD}Z`, run: () => undoRedo('undo') },
+        canRedo && { id: 'redo', label: 'Redo', icon: Redo2, keys: `⇧${MOD}Z`, run: () => undoRedo('redo') },
+        { id: 'find', label: 'Find and replace', icon: Search, keys: `${MOD}F`, keywords: 'search', run: () => setFindOpen(true) },
+        hasLines && issues.size > 0 && !busy && { id: 'fix', label: `Fix ${issues.size} hard-to-read line${issues.size === 1 ? '' : 's'}`, icon: Wand2, keywords: 'rules subtitles', run: () => edit((segs) => fixSegments(segs, rules, project.duration)) },
+        issues.size > 0 && { id: 'next-issue', label: 'Next line to check', icon: ArrowDown, keywords: 'rules issue', run: () => (setTab('rules'), nextIssue()) },
+        hasLines && !busy && { id: 'speakers', label: shownSpeakers.length ? 'Find speakers again' : 'Find speakers', icon: Users, keywords: 'diarize who', run: () => (setTab('speakers'), void findSpeakers()) },
+        { id: 'follow', label: follow ? 'Stop following playback' : 'Follow playback', icon: Eye, keywords: 'scroll', run: () => setFollow((f) => !f) },
+      ])
+      if (hasLines)
+        add('Export', [
+          { id: 'x-srt', label: 'Export SubRip subtitles (.srt)', icon: Captions, run: () => exportAs('srt') },
+          { id: 'x-vtt', label: 'Export WebVTT subtitles (.vtt)', icon: Captions, run: () => exportAs('vtt') },
+          { id: 'x-ass', label: 'Export styled subtitles (.ass)', icon: Palette, run: () => exportAs('ass') },
+          { id: 'x-docx', label: 'Export Word document (.docx)', icon: FileType2, run: () => exportAs('docx') },
+          { id: 'x-md', label: 'Export Markdown (.md)', icon: Hash, run: () => exportAs('md') },
+          { id: 'x-txt', label: 'Export plain text (.txt)', icon: FileText, run: () => exportAs('txt') },
+          { id: 'x-json', label: 'Export JSON with word timings (.json)', icon: Braces, run: () => exportAs('json') },
+        ])
+      add(
+        'Go to',
+        tabs.map((t) => ({
+          id: `tab-${t.id}`,
+          label: `${t.id[0].toUpperCase()}${t.id.slice(1)} panel`,
+          icon: t.id === 'captions' ? Captions : t.id === 'speakers' ? Users : ListChecks,
+          run: () => setTab(t.id),
+        })),
+      )
+    }
+    add('Preferences', [
+      { id: 'theme-dark', label: 'Dark theme', icon: Moon, keywords: 'appearance mode', run: () => setTheme('dark') },
+      { id: 'theme-light', label: 'Light theme', icon: Sun, keywords: 'appearance mode', run: () => setTheme('light') },
+      { id: 'theme-system', label: 'Match system theme', icon: Monitor, keywords: 'appearance mode auto', run: () => setTheme('system') },
+      { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard, keys: '?', keywords: 'help keys', run: () => setShortcutsOpen(true) },
+    ])
+    if (!busy)
+      add(
+        'Projects',
+        projects
+          .filter((p) => p.id !== project?.id)
+          .map((p) => ({ id: `open-${p.id}`, label: p.name, icon: p.mediaType?.startsWith('video') ? Film : AudioLines, keywords: 'open project', run: () => void openProject(p.id) })),
+      )
+    return commands
+  }
+  const openPalette = () => setPalette(buildCommands())
+  // ⌘K arrives from the shortcut handler as an event; resubscribing each render keeps the commands current.
+  useEffect(() => {
+    const on = () => (palette ? setPalette(null) : openPalette())
+    window.addEventListener(PALETTE_EVENT, on)
+    return () => window.removeEventListener(PALETTE_EVENT, on)
+  })
+
   return (
     <div className="app">
+      {palette && <CommandPalette commands={palette} onClose={() => setPalette(null)} />}
+      {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
       <Sidebar
         projects={projects}
         currentId={project?.id}
@@ -514,6 +615,7 @@ export default function App() {
         onNew={() => withTransition(() => setProject(null))}
         onOpen={openProject}
         onDelete={removeProject}
+        onCommand={openPalette}
       />
 
       <main className="main">
