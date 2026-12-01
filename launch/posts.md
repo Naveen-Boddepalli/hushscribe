@@ -23,7 +23,8 @@ Replace `[SITE]` with the live address. Lines marked *(if open source)* only go 
 >
 > What you can do with it:
 > - Edit the text and drag timings on a waveform.
-> - Export SRT, VTT, TXT or styled ASS.
+> - Export SRT, VTT, styled ASS, Word, Markdown, TXT or JSON.
+> - Add a list of names and jargon, and it's passed to Whisper as a prompt so they come out spelled right.
 > - Burn captions into an MP4 (vertical crops for Reels and Shorts). It uses WebCodecs via Mediabunny, so nothing gets re-uploaded to encode.
 > - Label speakers with pyannote segmentation plus WeSpeaker voice prints, clustered in the browser.
 > - Translate into English.
@@ -45,7 +46,7 @@ Replace `[SITE]` with the live address. Lines marked *(if open source)* only go 
 > Hushscribe turns audio or video into an editable transcript, subtitle files, or an MP4 with styled captions burned in. The speech model (Whisper) runs on your own GPU inside the browser tab, so the file never leaves your computer.
 >
 > - No signup, no minute limits, no watermark
-> - SRT / VTT / TXT / ASS export, plus captioned MP4 with 8 presets and word-by-word highlighting
+> - SRT / VTT / ASS / Word / Markdown / JSON export, plus captioned MP4 with 8 presets and word-by-word highlighting
 > - Vertical crops for Reels, Shorts and TikTok
 > - Speaker labels and translation to English
 > - Works offline after the first visit
@@ -64,7 +65,8 @@ Replace `[SITE]` with the live address. Lines marked *(if open source)* only go 
 >
 > For podcasts specifically:
 > - It labels speakers (host, guest, caller) and you can rename or merge them.
-> - TXT export gives one paragraph per speaker turn with timestamps, which is a decent start for show notes.
+> - Word, Markdown and TXT exports give one paragraph per speaker turn with timestamps, which is a decent start for show notes.
+> - Add guest names and show-specific words so they're spelled right.
 > - SRT/VTT for YouTube uploads, or burn captions into clips for social.
 > - No minute caps. Long episodes are processed in chunks and saved as they go, so you can stop and resume.
 >

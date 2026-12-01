@@ -84,11 +84,11 @@ export const LANDING: Page = {
   cta: 'Start transcribing',
   body: `
 <section class="features">
-  <div><h3>Transcribe</h3><p>Whisper speech recognition on your own GPU or CPU. About 100 languages, detected for you, with word-level timings.</p></div>
+  <div><h3>Transcribe</h3><p>Whisper speech recognition on your own GPU or CPU. About 100 languages, detected for you, with word-level timings. Add names and jargon so they’re spelled your way.</p></div>
   <div><h3>Edit</h3><p>Fix text inline, split and join lines, drag timings on a waveform, find and replace, undo anything. The word being spoken is highlighted as it plays.</p></div>
-  <div><h3>Subtitles</h3><p>Export SRT, VTT, TXT and styled ASS. Line length, reading speed and time on screen are checked, and fixed in one click.</p></div>
+  <div><h3>Subtitles</h3><p>Export SRT, VTT and styled ASS, or the transcript as Word, Markdown, text or JSON. Line length, reading speed and time on screen are checked, and fixed in one click.</p></div>
   <div><h3>Captions on video</h3><p>Burn styled, animated captions into an MP4 for Reels, Shorts and TikTok. Presets, word highlight, crop to 9:16. No watermark.</p></div>
-  <div><h3>Speakers</h3><p>Label who said what, rename speakers and fix mistakes. TXT exports come out as a readable interview transcript.</p></div>
+  <div><h3>Speakers</h3><p>Label who said what, rename speakers and fix mistakes. Transcripts come out as readable interviews, and captions can show each speaker’s name and colour.</p></div>
   <div><h3>Translate</h3><p>Turn speech in any supported language into English subtitles.</p></div>
 </section>
 <section>
@@ -140,7 +140,7 @@ export const SEO_PAGES: Page[] = [
       'Open Hushscribe. There is nothing to sign up for.',
       'Drop in your audio or video file. It is read locally by your browser.',
       'Watch the transcript appear, then fix anything the model misheard.',
-      'Export TXT, SRT or VTT.',
+      'Export a Word document, text, Markdown, SRT or VTT.',
     ])}</section>
 ${privacyNote}
 <section><h2>Good for recordings you can’t share</h2><p>Interviews with sources, medical or legal conversations, research participants, private voice notes: anything you shouldn’t hand to a third-party server. There are also no minute limits, so long recordings are fine.</p></section>`,

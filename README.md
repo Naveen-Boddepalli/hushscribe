@@ -1,6 +1,6 @@
 # Hushscribe
 
-Free, private transcription and subtitles that run entirely in your browser. Drop in audio or video, get a timestamped transcript you can edit, and export SRT, VTT or TXT. Nothing is uploaded.
+Free, private transcription and subtitles that run entirely in your browser. Drop in audio or video, get a timestamped transcript you can edit, and export SRT, VTT, TXT, DOCX, Markdown, JSON, styled ASS or an MP4 with captions burned in. Nothing is uploaded.
 
 See [plan.md](plan.md) for the product plan, milestones and current measurements.
 
@@ -14,6 +14,7 @@ npm run build      # production build in dist/
 npx vite preview   # serve the build (registers the offline service worker)
 npm run test:e2e   # offline + privacy test in Google Chrome (downloads a ~200 MB model once)
 npm run images     # re-render the PNG icons and share image from the logo
+npm run bench -- <folder>  # word error rate + speed per model for clips with .txt references
 ```
 
 The landing, search and language pages are plain HTML generated at build time from `site/content.ts` (see `site/plugin.ts`). The app itself is at `/app/`. Launch drafts live in `launch/`.
@@ -22,7 +23,7 @@ Chrome or Edge on desktop gives the fast WebGPU path. Other browsers fall back t
 
 ## How it works
 
-- `src/lib/audio.ts`: decode any file the browser can read into 16 kHz mono samples
+- `src/lib/audio.ts`: decode any file into 16 kHz mono samples, streamed with Mediabunny (WebCodecs) and resampled 30 s at a time; Web Audio fallback
 - `src/workers/vad.ts` + `src/lib/vad.ts`: Silero VAD finds speech, which is grouped into ≤28 s chunks; silence is skipped
 - `src/lib/chunk.ts`: energy-based fallback chunker if the VAD model can't load
 - `src/workers/asr.worker.ts`: Transformers.js Whisper pipeline (WebGPU or WASM), language detection, streams segments back
@@ -33,7 +34,9 @@ Chrome or Edge on desktop gives the fast WebGPU path. Other browsers fall back t
 - `src/lib/rules.ts` + `src/lib/wrap.ts`: subtitle rules (line length, lines, duration, reading speed), checks and fixes
 - `src/components/Timeline.tsx` + `src/lib/peaks.ts`: waveform timeline with draggable lines
 - `src/lib/find.ts` + `src/components/FindBar.tsx`, `useKaraoke.ts`: find/replace and spoken-word highlight
-- `src/lib/export.ts`: SRT / VTT / TXT (lines wrapped to the subtitle rules)
+- `src/lib/export.ts` + `src/lib/zip.ts`: SRT / VTT / TXT (lines wrapped to the subtitle rules), DOCX, Markdown and JSON
+- `src/lib/vocabulary.ts`: custom words given to Whisper as a prompt to steer spelling
+- `src/lib/wer.ts` + `e2e/bench.mjs`: word error rate and the per-model benchmark
 - `src/lib/captions.ts`: the one caption renderer used by both the live preview (`CaptionStage`) and the MP4 export, so the export matches the preview
 - `src/lib/captionStyle.ts` + `src/lib/cues.ts`: caption styles and presets; transcript lines cut into 1–5 word captions with the spoken word highlighted from word timings
 - `src/lib/frame.ts`: crop or pad to 9:16, 1:1, 4:5 or 16:9 (black bars or blurred fill), capped at 1080p
