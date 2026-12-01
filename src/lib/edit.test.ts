@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { History, mergeWithNext, moveBy, remove, setText, setTimes, splitAt } from './edit'
+import { History, mergeWithNext, moveBy, remove, setText, setTimes, snapPoints, snapTo, splitAt } from './edit'
 import type { Segment, Word } from './types'
 
 const w = (text: string, start: number, end: number): Word => ({ text, start, end })
@@ -102,5 +102,34 @@ describe('History', () => {
     expect(h.undo(segs)).toBeNull()
     expect(h.redo(segs)).toBe(s1)
     expect(h.canRedo).toBe(false)
+  })
+})
+
+describe('snapping', () => {
+  const segs: Segment[] = [
+    { id: 'a', start: 0, end: 1, text: 'One' },
+    {
+      id: 'b',
+      start: 1.5,
+      end: 3,
+      text: 'Two three',
+      words: [
+        { text: ' Two', start: 1.6, end: 2 },
+        { text: ' three', start: 2.2, end: 2.9 },
+      ],
+    },
+    { id: 'c', start: 3.4, end: 4, text: 'Four' },
+  ]
+
+  it('offers word boundaries and neighbouring edges', () => {
+    expect(snapPoints(segs, 'b')).toEqual([1.6, 2, 2.2, 2.9, 1, 3.4])
+    expect(snapPoints(segs, 'a')).toEqual([1.5])
+    expect(snapPoints(segs, 'zz')).toEqual([])
+  })
+
+  it('snaps to the nearest point within tolerance', () => {
+    expect(snapTo(1.65, [1.6, 2], 0.1)).toBe(1.6)
+    expect(snapTo(2.15, [2, 2.2], 0.1)).toBe(2.2)
+    expect(snapTo(1.8, [1.6, 2], 0.1)).toBe(1.8)
   })
 })

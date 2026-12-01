@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { moveBy, setTimes } from '../lib/edit'
+import { moveBy, setTimes, snapPoints, snapTo } from '../lib/edit'
 import { formatClock } from '../lib/export'
 import { peakBetween } from '../lib/peaks'
 import type { Segment } from '../lib/types'
@@ -32,6 +32,10 @@ const WAVE_H = 64
 const LANE_H = 46
 const MIN_ZOOM = 0.2
 const MAX_ZOOM = 400
+/** Edges snap to a word boundary or a neighbour within this many pixels (hold Alt to turn it off). */
+const SNAP_PX = 8
+/** Keyboard nudge step, in seconds. */
+const NUDGE = 0.1
 const TICKS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800]
 
 /**
@@ -151,14 +155,15 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
   }
 
   // Preview a drag with the same clamping the real edit will use.
-  const preview = (d: Drag, clientX: number): Drag => {
+  const preview = (d: Drag, clientX: number, free: boolean): Drag => {
     const s = segments.find((x) => x.id === d.id)
     if (!s) return d
     const dt = (clientX - d.x0) / zoom
+    const snap = (t: number) => (free ? t : snapTo(t, snapPoints(segments, d.id), SNAP_PX / zoom))
     const res =
       d.mode === 'move'
         ? moveBy(segments, d.id, dt, duration)
-        : setTimes(segments, d.id, d.mode === 'start' ? s.start + dt : s.start, d.mode === 'end' ? s.end + dt : s.end, duration)
+        : setTimes(segments, d.id, d.mode === 'start' ? snap(s.start + dt) : s.start, d.mode === 'end' ? snap(s.end + dt) : s.end, duration)
     const n = res.find((x) => x.id === d.id)!
     return { ...d, start: n.start, end: n.end, moved: d.moved || Math.abs(clientX - d.x0) > 2 }
   }
@@ -180,7 +185,7 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
         <button onClick={() => view.width && zoomTo(view.width / total, 0)} title="Show the whole file">
           Fit
         </button>
-        <span className="muted small">Drag edges to retime · drag a line to move it · ⌘/Ctrl + scroll to zoom</span>
+        <span className="muted small">Drag edges to retime (they snap to words; Alt for free) · drag a line to move it · ⌘/Ctrl + scroll to zoom · click a line, then ←/→ moves it, Alt+←/→ its start, Shift+←/→ its end</span>
       </div>
       <div
         className="tl-scroll"
@@ -210,7 +215,21 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
                   style={{ left: start * zoom, width: Math.max(2, (end - start) * zoom), ...(colorOf?.(s) ? { borderLeft: `4px solid ${colorOf(s)}` } : null) }}
                   title={`${formatClock(start)}–${formatClock(end)} · ${s.text}`}
                   onPointerDown={down('move')}
-                  onPointerMove={(e) => drag?.id === s.id && setDrag(preview(drag, e.clientX))}
+                  tabIndex={0}
+                  aria-label={`${formatClock(start)} to ${formatClock(end)}: ${s.text}`}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                    e.preventDefault()
+                    const dt = e.key === 'ArrowLeft' ? -NUDGE : NUDGE
+                    const res = e.altKey
+                      ? setTimes(segments, s.id, s.start + dt, s.end, duration)
+                      : e.shiftKey
+                        ? setTimes(segments, s.id, s.start, s.end + dt, duration)
+                        : moveBy(segments, s.id, dt, duration)
+                    const n = res.find((x) => x.id === s.id)
+                    if (n && (n.start !== s.start || n.end !== s.end)) onRetime(s.id, n.start, n.end)
+                  }}
+                  onPointerMove={(e) => drag?.id === s.id && setDrag(preview(drag, e.clientX, e.altKey))}
                   onPointerUp={() => {
                     if (!drag || drag.id !== s.id) return
                     if (drag.moved) onRetime(s.id, drag.start, drag.end)

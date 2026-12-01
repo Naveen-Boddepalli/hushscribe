@@ -284,3 +284,9 @@ select.spk-mini { font-weight: 500; font-size: 12px; max-width: 110px; }
   color: inherit; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
 }
 .vocab p { margin-top: 4px; }
+
+/* Long transcripts: rows the browser can't see skip layout and paint until scrolled near. */
+.seg { content-visibility: auto; contain-intrinsic-size: auto 44px; }
+
+/* Keyboard-nudged timeline line */
+.tl-seg:focus-visible, .tl-seg:focus { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }

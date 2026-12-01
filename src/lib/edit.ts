@@ -173,3 +173,28 @@ export class History {
     return this.future.length > 0
   }
 }
+
+/** Times a dragged edge of line `id` can snap to: its own word boundaries and its neighbours' edges. */
+export function snapPoints(segs: Segment[], id: string): number[] {
+  const i = indexOf(segs, id)
+  if (i < 0) return []
+  const s = segs[i]
+  const points = s.words?.flatMap((w) => [w.start, w.end]) ?? []
+  if (i > 0) points.push(segs[i - 1].end)
+  if (i < segs.length - 1) points.push(segs[i + 1].start)
+  return points
+}
+
+/** The nearest point within `tolerance` seconds of t, or t itself. */
+export function snapTo(t: number, points: number[], tolerance: number): number {
+  let best = t
+  let dist = tolerance
+  for (const p of points) {
+    const d = Math.abs(p - t)
+    if (d <= dist) {
+      best = p
+      dist = d
+    }
+  }
+  return best
+}
