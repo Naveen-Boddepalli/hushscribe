@@ -65,7 +65,7 @@ jobs:
       - name: Install Playwright browsers  # @heurix:preserve the test drives Google Chrome, already on Ubuntu runners
         run: google-chrome --version || npx playwright install --with-deps chrome
       - name: Cache the speech model  # @heurix:preserve the ~200 MB model lives in the test's browser profile
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25  # v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: e2e/.profile
           key: e2e-profile-${{ runner.os }}-${{ hashFiles('src/lib/models.ts') }}
