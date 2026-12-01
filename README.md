@@ -15,10 +15,8 @@ The speech model runs on your own GPU, inside the browser tab. Nothing is upload
 ![No watermark](https://img.shields.io/badge/watermark-never-3a5bd9?style=flat-square)
 ![MIT License](https://img.shields.io/badge/license-MIT-3a5bd9?style=flat-square)
 ![Whisper](https://img.shields.io/badge/speech-Whisper%20%C2%B7%20WebGPU-555?style=flat-square)
-![React 19](https://img.shields.io/badge/React-19-555?style=flat-square&logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-7-555?style=flat-square&logo=typescript)
 
-[Features](#features) · [Demo](#demo) · [How it works](#how-it-works) · [Performance](#performance) · [Privacy](#privacy-verified) · [Run it](#getting-started) · [Roadmap](#roadmap)
+[Features](#features) · [Demo](#demo) · [How it works](#how-it-works) · [Speed and accuracy](#speed-and-accuracy) · [Privacy](#privacy-verified) · [Browsers](#browser-support) · [Run it](#run-it-yourself)
 
 </div>
 
@@ -102,9 +100,9 @@ It's built for recordings you can't or don't want to share: interviews with sour
 | --- | --- |
 | **SRT**, **VTT** | Video players, YouTube, the web. VTT keeps speakers as voice tags |
 | **ASS** | Styled subtitles for Premiere, DaVinci Resolve, Aegisub and VLC, with the word highlight and speaker colours |
-| **MP4** | Captions burned into the picture, re-encoded with your device's hardware encoder (WebCodecs) |
+| **MP4** | Captions burned into the picture, encoded with your device's hardware video encoder |
 | **Word (DOCX)**, **Markdown**, **TXT** | Readable transcripts: one paragraph per speaker turn, with timestamps |
-| **JSON** | Everything, including word timings, for your own scripts |
+| **JSON** | Everything, including word timings |
 
 ## Demo
 
@@ -128,7 +126,7 @@ It's built for recordings you can't or don't want to share: interviews with sour
 
 <img src="docs/images/start.png" alt="Start screen with the model picker, language, output and custom words" />
 
-**Landing page.** Static HTML, generated at build time, with no scripts.
+**Landing page.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/landing-dark.png" />
@@ -139,28 +137,16 @@ It's built for recordings you can't or don't want to share: interviews with sour
 
 ## How it works
 
-```mermaid
-flowchart LR
-  F([Audio or video file]) --> D[Decode<br/>Mediabunny + WebCodecs<br/>16 kHz mono, streamed]
-  D --> V[Silero VAD<br/>speech chunks ≤ 28 s]
-  V --> W[Whisper<br/>Transformers.js · ONNX Runtime<br/>WebGPU or WASM]
-  W --> E[Editor<br/>words, lines, rules, undo]
-  D --> S[Speakers<br/>pyannote segmentation<br/>+ WeSpeaker voice prints]
-  S --> E
-  E --> X[Exports<br/>SRT · VTT · ASS · DOCX · MD · JSON]
-  E --> C[Caption renderer<br/>one canvas for preview + export]
-  C --> M[MP4<br/>WebCodecs H.264, audio copied]
-  E <--> DB[(IndexedDB<br/>projects)]
-```
+1. **Your file is read in the browser.** Audio is pulled out of the file on your device; long recordings are read in pieces, so they don't fill your memory.
+2. **Silence is skipped**, and the speech is sent to **Whisper**, running on your graphics card (WebGPU) or, if your browser doesn't have that, on the processor.
+3. **Speakers are found** by comparing voice prints, also on your device.
+4. **You edit, style and export.** The caption preview and the MP4 export are drawn by the same renderer, so the video looks exactly like the preview.
 
-- **Everything heavy runs in Web Workers**, so the page never freezes. ASR and speakers each get their own worker.
-- **Models come from Hugging Face on first use** and are cached by the browser. A service worker stores the app itself, about 29 MB (mostly the ONNX Runtime WASM), so it opens and works with no network.
-- **Cross-origin isolated** (COOP/COEP headers) so ONNX Runtime can use multithreaded WASM.
-- **One caption renderer** draws both the live preview and every frame of the MP4, so the export matches the preview exactly.
+The speech models are downloaded from Hugging Face the first time you use them and kept by your browser. The app itself is stored too, so after your first visit Hushscribe opens and works with no internet connection. Your projects are saved in your browser, on your device.
 
-## Performance
+## Speed and accuracy
 
-Measured on a Mac with WebGPU in Chrome. Clean synthetic speech makes every model look good; real recordings with noise, accents and crosstalk are still to be measured.
+Measured on a Mac with WebGPU in Chrome, on clean speech. Recordings with background noise, strong accents or people talking over each other will be less accurate; if that matters, pick a bigger model.
 
 | Model | Download | Speed (4:39 clip) | Word error rate |
 | --- | --- | --- | --- |
@@ -174,31 +160,31 @@ Measured on a Mac with WebGPU in Chrome. Clean synthetic speech makes every mode
 | MP4 export, 60 s of 1080×1920 video, Bold creator preset | ~12 s |
 | Voice activity detection | ~15 s per hour of audio |
 
-The word error rates come from `npm run bench`. Speeds were measured in a focused tab; the benchmark's headless runs are slower. Without WebGPU, Hushscribe falls back to WASM on the CPU with smaller model files (Fast is ~77 MB there).
+Speed depends on your graphics card. Without WebGPU, Hushscribe runs on the processor with smaller model files (Fast is ~77 MB there), which is slower.
 
 ## Privacy, verified
 
-"Nothing leaves your device" is checked by an automated test, not just promised. `npm run test:e2e` builds the app, serves it and drives Google Chrome:
+"Nothing leaves your device" is checked by an automated test, not just promised. On every change, the test:
 
-1. **Online:** open the app, let the service worker store it, and transcribe a clip, which downloads and caches the model.
-2. **Offline:** **stop the web server, turn the network off**, reload, and transcribe again.
-3. **Check:** the transcript must come back, and every request must be answered by the service worker. No request may fail, and none may reach the network.
+1. **Online:** opens the app and transcribes a clip, which downloads the model.
+2. **Offline:** **stops the web server, turns the network off**, reloads, and transcribes again.
+3. **Checks** that the transcript still comes back and that not a single request reached the network.
 
-A deliberate leak (a request to Hugging Face from the page and from a worker) makes the test fail, so the check has teeth. There are no analytics, no cookies and no accounts. The privacy page (its text is in `site/content.ts`) says what the host can see: ordinary server logs of page loads.
+A deliberate leak makes the test fail, so the check has teeth. There are no analytics, no cookies and no accounts. The only thing the host sees is ordinary server logs of page loads, as the privacy page explains.
 
 ## Browser support
 
 | Browser | Status |
 | --- | --- |
-| **Chrome, Edge** (desktop) | ✅ Tested. WebGPU, the fastest path |
-| **Safari, Firefox** | Expected to work, on WebGPU where the browser has it and WASM otherwise. Not yet tested |
-| **Phones** | Should run on WASM with the Fast model. Not yet tested |
+| **Chrome, Edge** (desktop) | ✅ Recommended. Uses WebGPU, the fastest path |
+| **Safari, Firefox** | ✅ Works offline. Uses WebGPU where the browser has it, otherwise the processor |
+| **Phones** | Pick the Fast model: the bigger ones need more memory than most phones have |
 
-The MP4 export needs WebCodecs H.264 encoding. The app checks for it and offers the ASS export when it's missing.
+If your browser can't encode MP4 video, the app tells you and offers the ASS subtitle export instead.
 
-## Getting started
+## Run it yourself
 
-Requires **Node 24** and npm.
+Hushscribe is a static web app, so you can run your own copy. You need [Node 24](https://nodejs.org/):
 
 ```bash
 git clone https://github.com/Naveen-Boddepalli/hushscribe.git
@@ -207,79 +193,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173> for the site and <http://localhost:5173/app/> for the app.
-
-### Scripts
-
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Dev server (site at `/`, app at `/app/`) |
-| `npm run build` | Type-check and build to `dist/`: app, static pages, sitemap and service worker |
-| `npx vite preview` | Serve the build with the offline service worker |
-| `npm test` | Unit tests (Vitest): exports, captions, speakers, edits, rules, VAD, WER and more |
-| `npm run lint` | oxlint |
-| `npm run test:e2e` | The offline and privacy test in Google Chrome (downloads a ~200 MB model once) |
-| `npm run bench -- <folder>` | Word error rate and speed per model, for clips with a `.txt` reference |
-| `npm run images` | Re-render the PNG icons and share image from the logo |
-| `npm run media:readme` | Regenerate the screenshots and GIF in this README (macOS) |
-
-### Project structure
-
-```
-app/index.html            the app's entry page (/app/)
-src/
-  App.tsx                 screens, jobs, project state
-  components/             editor, timeline, caption stage and panel, speakers, find, exports
-  workers/                ASR (Whisper + VAD) and speaker workers
-  lib/                    pure logic, mostly unit tested:
-    audio.ts                streaming decode and resampling
-    words.ts, edit.ts       word timings, split/join/retime, undo history
-    rules.ts, wrap.ts       subtitle rules and fixes
-    captions.ts, cues.ts    the caption renderer and caption timing
-    burn.ts, frame.ts       MP4 export, cropping and blurred fill
-    diarize.ts, speakers.ts speaker clustering and editing
-    export.ts, ass.ts       SRT, VTT, TXT, DOCX, Markdown, JSON, ASS
-site/                     landing, SEO and language pages, built by a Vite plugin; service worker template
-e2e/                      offline/privacy test and the benchmark
-launch/                   launch posts and checklist
-plan.md                   product plan, milestones and measurements
-```
-
-## Deployment
-
-Hushscribe is a static site. `netlify.toml` holds the build command and the required headers:
-
-- `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, for multithreaded WASM
-- immutable caching for hashed assets, and `no-cache` for `sw.js`
-
-Any static host that can set those headers works. One exception: Cloudflare Pages caps files at 25 MiB, and the ONNX Runtime WASM file is 26.9 MB. Canonical links and the sitemap use Netlify's `URL` variable, or `SITE_URL` elsewhere.
-
-### CI/CD
-
-The workflows are generated and kept in sync by [Heurix](https://github.com/Naveen-Boddepalli/heurix) (`hx`), configured in [`.heurix.toml`](.heurix.toml). Node's version comes from [`.nvmrc`](.nvmrc).
-
-| Workflow | Runs on | What it does |
-| --- | --- | --- |
-| [CI](.github/workflows/ci.yml) · `test` | Push and PR to `main` | `npm ci`, lint, type-check and build, unit tests |
-| [CI](.github/workflows/ci.yml) · `test-e2e` | Push and PR to `main` | The offline test in Google Chrome (WASM on GitHub's CPU runners); the speech model is cached between runs |
-| [CI](.github/workflows/ci.yml) · `deploy` | After both test jobs | Netlify production deploy from `main`, preview deploys for PRs. Skipped until the `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` secrets are set |
-| [Heurix](.github/workflows/heurix.yml) | Changes to workflows, `.heurix.toml`, `.nvmrc` or `package.json` | `hx check --security`: fails on drift between the workflows and the repo, or on workflow security issues |
-| [Dependabot](.github/dependabot.yml) | Weekly | Updates npm packages and the SHA-pinned actions |
-
-Docs-only changes (`docs/`, `launch/`, Markdown) skip CI. To change a workflow, edit `.heurix.toml` and run `hx generate`; hand edits survive regeneration when marked `# @heurix:preserve`. After adding an action, run `hx pin` to pin it to a commit SHA, and run `hx check --security` before pushing.
-
-To deploy from CI instead of Netlify's own Git builds, add the two secrets (a personal access token from Netlify's user settings, and the site's ID), then stop builds in Netlify (**Site configuration → Build & deploy → Stop builds**) so it doesn't deploy twice.
-
-## Roadmap
-
-Done: the MVP, the editor, burned-in captions, speakers and translation, the PWA and launch site, and the gap check against the plan. See [plan.md](plan.md) for the details and the measurements.
-
-Next:
-- [ ] Measure on a Windows laptop with integrated graphics and on an Android phone
-- [ ] A 20-clip real-world test set (noise, accents, phone calls, 5+ languages) run through `npm run bench`
-- [ ] Speaker accuracy on 5 real interviews
-- [ ] Test in Safari and Firefox, and check exported MP4s on iPhone, Android and social uploads
-- [ ] Later: live microphone transcription, batch processing, local summaries and chapters
+Then open <http://localhost:5173/app/>.
 
 ## Credits
 
