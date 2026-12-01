@@ -241,6 +241,18 @@ Always show the download size before fetching, and allow cancelling.
 - [x] **Find and replace** (⌘F), with in-place highlights and one-step "Replace all"
 - [ ] Not yet: speaker labels (M4), snapping timeline edges to word boundaries, a virtualised transcript list for very long files (all rows are in the DOM today), keyboard shortcuts for nudging times
 
+### M3 Burned-in captions progress (started 2026-12-01)
+
+- [x] **Live preview:** the video plays on a canvas framed to the export shape, with captions drawn by the same renderer as the export. Drag the caption to place it; click elsewhere to play or pause
+- [x] **Styles:** font (7 bundled OFL fonts: Inter, Montserrat, Poppins, Anton, Bebas Neue, Bangers, Lora), weight, size, ALL CAPS, text colour, outline, shadow, background box, line width, top/middle/bottom or drag anywhere. Stored per project
+- [x] **Animated word highlight** from the word timings: colour, pop (colour + grow, eased over 0.1 s), or a box behind the word
+- [x] **Presets:** Clean, Bold creator, Karaoke, Minimal, Boxed, Punch, Highlighter, Comic, plus saving your own (kept in this browser)
+- [x] **Layout:** whole lines, or 1, 2, 3 or up to 5 words per caption (groups end early at punctuation and stay up until the next one, so nothing flickers)
+- [x] **Video shape:** original, 9:16, 1:1, 4:5 or 16:9, by cropping (with a slider for which part to keep) or fitting with black bars or a blurred fill. Exports are capped at 1080p
+- [x] **MP4 export** with the chosen style and shape, no watermark, with a Cancel button. A 60 s 1080×1920 clip exports in ~12 s with the Bold creator preset; landscape 16:9 with blurred fill in ~21 s (hidden browser pane, so likely lower bounds). Target was under 60 s
+- [x] **ASS export** with matching font, colours, outline, box and position; the highlighted word is written as one event per word
+- [ ] Not yet: the ffmpeg.wasm fallback for browsers without WebCodecs encoding (they get a message pointing to ASS instead), playback checks of exported files on iPhone, Android and social uploads, testing in Safari and Firefox, emoji/keyword highlighting (Later)
+
 ### Measurements so far
 
 Device 1: Mac (16 GB, Chrome-based, WebGPU with shader-f16). Clip: 4:39 of clean synthetic English speech (macOS `say`), with Silero VAD chunking, measured 2026-11-30. Speed counts transcription only, after the model has loaded. The browser pane was hidden during the runs, so these may be throttled lower bounds.
@@ -254,7 +266,9 @@ Device 1: Mac (16 GB, Chrome-based, WebGPU with shader-f16). Clip: 4:39 of clean
 | Other steps (same Mac) | Time |
 | --- | --- |
 | Silero VAD, batched 16 streams | ~1.1 s for 4:39 (≈15 s per hour of audio) |
-| Burned-in captions, 60 s 1080×1920 30 fps H.264 | ~9 s |
+| Burned-in captions, 60 s 1080×1920 30 fps H.264 (spike style) | ~9 s |
+| Same with the Bold creator preset (3-word captions, pop highlight) | ~12 s |
+| Same clip to 16:9 with blurred fill (Karaoke preset) | ~21 s |
 
 Turbo at ~5× is still below the 10× estimate in §1; re-measure in a focused, visible tab before changing that claim. Clean TTS audio makes every model look perfect, so WER on real recordings (noise, accents, crosstalk) is still unmeasured.
 

@@ -21,7 +21,7 @@ export function BurnButton({ project, settings, disabled }: { project: Project; 
     try {
       // Loaded on demand: the muxer is only needed for this export.
       const { burnCaptions, canBurn } = await import('../lib/burn')
-      if (!(await canBurn())) throw new Error('This browser cannot encode video (WebCodecs H.264 is missing)')
+      if (!(await canBurn())) throw new Error('This browser cannot encode video (no WebCodecs H.264). Try a recent Chrome, Edge or Safari, or export ASS for a video editor.')
       const r = await burnCaptions(project.media, project.segments, settings, (progress) => setState({ kind: 'working', progress }), ac.signal)
       if (ac.signal.aborted) return setState({ kind: 'idle' })
       downloadBlob(r.blob, `${stripExt(project.name)}-captioned.mp4`)

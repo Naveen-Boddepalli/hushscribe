@@ -30,7 +30,12 @@ Chrome or Edge on desktop gives the fast WebGPU path. Other browsers fall back t
 - `src/components/Timeline.tsx` + `src/lib/peaks.ts`: waveform timeline with draggable lines
 - `src/lib/find.ts` + `src/components/FindBar.tsx`, `useKaraoke.ts`: find/replace and spoken-word highlight
 - `src/lib/export.ts`: SRT / VTT / TXT (lines wrapped to the subtitle rules)
-- `src/lib/burn.ts` + `src/lib/captions.ts`: burned-in captions, re-encoded with WebCodecs via Mediabunny (beta, video projects only)
+- `src/lib/captions.ts`: the one caption renderer used by both the live preview (`CaptionStage`) and the MP4 export, so the export matches the preview
+- `src/lib/captionStyle.ts` + `src/lib/cues.ts`: caption styles and presets; transcript lines cut into 1–5 word captions with the spoken word highlighted from word timings
+- `src/lib/frame.ts`: crop or pad to 9:16, 1:1, 4:5 or 16:9 (black bars or blurred fill), capped at 1080p
+- `src/lib/burn.ts`: MP4 export, re-encoded with WebCodecs via Mediabunny (H.264, audio copied through)
+- `src/lib/ass.ts`: styled ASS subtitles for video editors
+- `src/lib/fonts.ts`: open-licence caption fonts (SIL OFL 1.1, via Fontsource), bundled so captions work offline
 - `public/sw.js`: offline app shell; models are cached by Transformers.js
 
 The page is served cross-origin isolated (COOP/COEP) so multithreaded WASM works. Any third-party asset must send CORS or CORP headers.
