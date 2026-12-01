@@ -1,0 +1,74 @@
+# The offline e2e test in Playwright's Firefox and WebKit (the engine behind
+# Safari), on GitHub's CPU runners. CI's test-e2e job covers Google Chrome. Kept
+# out of CI so these engines don't hold up deploys while support is checked.
+name: Browsers
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - src/**
+      - e2e/**
+      - site/**
+      - public/**
+      - app/**
+      - vite.config.ts
+      - package.json
+      - package-lock.json
+      - .github/workflows/browsers.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - src/**
+      - e2e/**
+      - site/**
+      - public/**
+      - app/**
+      - vite.config.ts
+      - package.json
+      - package-lock.json
+      - .github/workflows/browsers.yml
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  offline-e2e:
+    name: Offline e2e (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser:
+          - firefox
+          - webkit
+    env:
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 24.x
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7
+        with:
+          cache: npm
+          node-version: 24.x
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps "$BROWSER"
+      - name: Cache the speech model
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25  # v5
+        with:
+          path: e2e/.profile-${{ matrix.browser }}
+          key: e2e-profile-${{ matrix.browser }}-${{ runner.os }}-${{ hashFiles('src/lib/models.ts') }}
+      - name: Run the offline e2e test
+        run: npm run test:e2e
