@@ -53,7 +53,10 @@ async function load(jobId: number) {
     files.set(p.file, { loaded: p.loaded ?? 0, total: p.total ?? 0 })
     let loaded = 0
     let total = 0
-    for (const f of files.values()) ((loaded += f.loaded), (total += f.total))
+    for (const f of files.values()) {
+      loaded += f.loaded
+      total += f.total
+    }
     post({ type: 'download', jobId, loaded, total })
   }
   const opts = (device: string) => ({ device, dtype: 'fp32', progress_callback }) as never

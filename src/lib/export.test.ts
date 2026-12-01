@@ -55,3 +55,32 @@ describe('line wrapping with rules', () => {
     expect(toTxt(segs)).toContain('a server, waited')
   })
 })
+
+describe('exports with speakers', () => {
+  const speakers = [
+    { id: 'S1', name: 'Ana' },
+    { id: 'S2', name: 'Raj <host>' },
+  ]
+  const lines: Segment[] = [
+    { id: '1', start: 0, end: 1, text: 'Hi.', speaker: 'S1' },
+    { id: '2', start: 1, end: 2, text: 'How are you?', speaker: 'S1' },
+    { id: '3', start: 2, end: 3, text: 'Good.', speaker: 'S2' },
+  ]
+  it('writes one paragraph per turn in TXT', () => {
+    expect(toTxt(lines, undefined, speakers)).toBe('Ana (0:00)\nHi. How are you?\n\nRaj <host> (0:02)\nGood.\n')
+  })
+  it('names the speaker at each turn in SRT', () => {
+    const srt = toSrt(lines, undefined, speakers)
+    expect(srt).toContain('Ana: Hi.')
+    expect(srt).toContain('\nHow are you?\n')
+    expect(srt).toContain('Raj <host>: Good.')
+  })
+  it('uses voice spans in VTT', () => {
+    const vtt = toVtt(lines, undefined, speakers)
+    expect(vtt).toContain('<v Ana>Hi.')
+    expect(vtt).toContain('<v Raj &lt;host&gt;>Good.')
+  })
+  it('is unchanged without speakers', () => {
+    expect(toTxt(lines)).toBe('Hi.\nHow are you?\nGood.\n')
+  })
+})

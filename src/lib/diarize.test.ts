@@ -96,3 +96,26 @@ describe('speakerError', () => {
     expect(speakerError(ref, [{ speaker: 'S1', start: 0, end: 3 }, { speaker: 'S2', start: 3, end: 4 }])).toBeCloseTo(0.25, 1)
   })
 })
+
+describe('applyDiarization', () => {
+  it('numbers speakers by who talks first', async () => {
+    const { applyDiarization } = await import('./speakers')
+    const frames = Math.ceil(2 / FRAME_SEC)
+    const a = new Float32Array(frames)
+    const b = new Float32Array(frames)
+    b.fill(1, 0, Math.round(1 / FRAME_SEC))
+    a.fill(1, Math.round(1 / FRAME_SEC))
+    const r = applyDiarization(
+      [
+        { id: '1', start: 0.1, end: 0.8, text: 'first' },
+        { id: '2', start: 1.2, end: 1.8, text: 'second' },
+      ],
+      [a, b],
+    )
+    expect(r.segments.map((s) => s.speaker)).toEqual(['S1', 'S2'])
+    expect(r.speakers).toEqual([
+      { id: 'S1', name: 'Speaker 1' },
+      { id: 'S2', name: 'Speaker 2' },
+    ])
+  })
+})

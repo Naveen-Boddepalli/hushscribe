@@ -14,6 +14,8 @@ interface Props {
   follow: boolean
   onSeek: (t: number) => void
   onRetime: (id: string, start: number, end: number) => void
+  /** Speaker colour of a line, if any. */
+  colorOf?: (s: Segment) => string | undefined
 }
 
 type Mode = 'start' | 'end' | 'move'
@@ -37,7 +39,7 @@ const TICKS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800]
  * retime it, drag its middle to move it, click anywhere to seek.
  * Ctrl/⌘ + scroll zooms around the pointer.
  */
-export function Timeline({ duration, peaks, segments, currentTime, activeId, issueIds, follow, onSeek, onRetime }: Props) {
+export function Timeline({ duration, peaks, segments, currentTime, activeId, issueIds, follow, onSeek, onRetime, colorOf }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [zoom, setZoom] = useState(60)
@@ -205,7 +207,7 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
                 <div
                   key={s.id}
                   className={cls}
-                  style={{ left: start * zoom, width: Math.max(2, (end - start) * zoom) }}
+                  style={{ left: start * zoom, width: Math.max(2, (end - start) * zoom), ...(colorOf?.(s) ? { borderLeft: `4px solid ${colorOf(s)}` } : null) }}
                   title={`${formatClock(start)}–${formatClock(end)} · ${s.text}`}
                   onPointerDown={down('move')}
                   onPointerMove={(e) => drag?.id === s.id && setDrag(preview(drag, e.clientX))}

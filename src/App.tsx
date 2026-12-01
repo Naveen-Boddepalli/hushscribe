@@ -5,6 +5,7 @@ import { CaptionStage } from './components/CaptionStage'
 import { Dropzone } from './components/Dropzone'
 import { FindBar } from './components/FindBar'
 import { RulesPanel } from './components/RulesPanel'
+import { SpeakersPanel, type SpeakerJob } from './components/SpeakersPanel'
 import { Timeline } from './components/Timeline'
 import { TranscriptEditor, type EditorActions } from './components/TranscriptEditor'
 import { useKaraoke } from './components/useKaraoke'
@@ -18,9 +19,11 @@ import { withDefaults, type CaptionSettings } from './lib/captionStyle'
 import { toAss } from './lib/ass'
 import { downloadBlob, downloadExport, formatClock, stripExt, type ExportFormat } from './lib/export'
 import { frameGeometry } from './lib/frame'
-import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
+import { defaultTier, detectDevice, LANGUAGES, modelFor, modelForTask, type DeviceInfo } from './lib/models'
 import { newId } from './lib/segments'
 import { Transcriber } from './lib/transcriber'
+import { Diarizer } from './lib/diarizer'
+import { activeSpeakers, applyDiarization, mergeSpeaker, nextSpeakerId, setSpeaker, speakerColor } from './lib/speakers'
 import { DEFAULT_RULES, type ModelTier, type Project, type Segment, type SubtitleRules } from './lib/types'
 
 type Phase = 'idle' | 'decoding' | 'loading' | 'finding' | 'transcribing' | 'done' | 'cancelled' | 'error'
@@ -46,6 +49,7 @@ interface Job {
 }
 
 const transcriber = new Transcriber()
+const diarizer = new Diarizer()
 const NO_SEGMENTS: Segment[] = []
 const TIERS: ModelTier[] = ['fast', 'balanced', 'best']
 
@@ -56,6 +60,7 @@ export default function App() {
   const [device, setDevice] = useState<DeviceInfo | null>(null)
   const [tier, setTier] = useState<ModelTier | null>(storedSetting('tier') as ModelTier | null)
   const [language, setLanguage] = useState(storedSetting('language') ?? 'auto')
+  const [task, setTask] = useState<'transcribe' | 'translate'>(storedSetting('task') === 'translate' ? 'translate' : 'transcribe')
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [project, setProject] = useState<Project | null>(null)
   const [job, setJob] = useState<Job>({ phase: 'idle', projectId: null })
@@ -96,13 +101,13 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', flush)
   }, [])
 
-  const model = device && tier ? modelFor(tier, device) : null
+  const model = device && tier ? modelForTask(tier, device, task) : null
   const busy = job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'finding' || job.phase === 'transcribing'
 
   const runJob = useCallback(
     async (p: Project) => {
       if (!device || !tier) return
-      const choice = modelFor(p.tier, device)
+      const choice = modelForTask(p.tier, device, p.task)
       setJob({ phase: 'decoding', projectId: p.id })
       try {
         const audio = await decodeToMono16k(p.media)
@@ -132,6 +137,7 @@ export default function App() {
           },
           // Reuse an earlier detection so a resumed job stays in one language.
           language: p.language === 'auto' ? (p.detectedLanguage ?? 'auto') : p.language,
+          task: p.task,
           lastSegment: p.segments.at(-1),
           rules: p.rules ?? DEFAULT_RULES,
           onLanguage: (code) => setProject((cur) => (cur?.id === p.id ? { ...cur, detectedLanguage: code } : cur)),
@@ -174,9 +180,39 @@ export default function App() {
       duration: 0,
       language,
       tier,
+      task,
       segments: [],
       processedSeconds: 0,
       complete: false,
+    }
+    await saveProject(p)
+    setProject(p)
+    refreshList()
+    void runJob(p)
+  }
+
+  /** A new project with the same recording, translated into English. */
+  const makeEnglishVersion = async () => {
+    const src = latest.current
+    if (!src || !tier) return
+    const p: Project = {
+      id: newId(),
+      name: `${stripExt(src.name)} (English)${src.name.match(/\.[^.]+$/)?.[0] ?? ''}`,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      mediaType: src.mediaType,
+      media: src.media,
+      duration: src.duration,
+      // Tell Whisper the source language rather than detecting it again.
+      language: src.language === 'auto' ? (src.detectedLanguage ?? 'auto') : src.language,
+      tier: src.tier,
+      task: 'translate',
+      segments: [],
+      processedSeconds: 0,
+      complete: false,
+      peaks: src.peaks,
+      rules: src.rules,
+      captions: src.captions,
     }
     await saveProject(p)
     setProject(p)
@@ -319,6 +355,16 @@ export default function App() {
       onMergeNext: (id, text) => edit((segs) => mergeWithNext(setText(segs, id, text), id)),
       onDelete: (id) => edit((segs) => remove(segs, id)),
       onUndo: () => undoRedo('undo'),
+      onSpeaker: (id, speaker) => {
+        let target = speaker
+        if (speaker === 'new') {
+          const list = latest.current?.speakers ?? []
+          target = nextSpeakerId(list)
+          const name = `Speaker ${list.length + 1}`
+          setProject((cur) => (cur ? { ...cur, speakers: [...(cur.speakers ?? []), { id: target, name }] } : cur))
+        }
+        edit((segs) => setSpeaker(segs, id, target))
+      },
     }),
     [seek, edit, undoRedo],
   )
@@ -383,9 +429,61 @@ export default function App() {
     [edit],
   )
 
+  // Speaker-finding status, tied to the project it was started on.
+  const [spk, setSpk] = useState<{ pid: string; job: SpeakerJob } | null>(null)
+  const spkJob: SpeakerJob = spk && spk.pid === project?.id ? spk.job : { phase: 'idle' }
+  const speakerCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const s of project?.segments ?? []) if (s.speaker) m.set(s.speaker, (m.get(s.speaker) ?? 0) + 1)
+    return m
+  }, [project?.segments])
+  const findSpeakers = async (count?: number) => {
+    const p = latest.current
+    if (!p) return
+    const t0 = performance.now()
+    const setSpkJob = (job: SpeakerJob) => setSpk({ pid: p.id, job })
+    try {
+      setSpkJob({ phase: 'decoding' })
+      const audio = await decodeToMono16k(p.media)
+      setSpkJob({ phase: 'loading' })
+      const r = await diarizer.run({
+        audio,
+        speakers: count,
+        onDownload: (loaded, total) => setSpkJob({ phase: 'download', loaded, total }),
+        onProgress: (phase, fraction) => setSpkJob({ phase, fraction }),
+      })
+      if (!r) return setSpkJob({ phase: 'idle' })
+      console.info('Speakers', r.stats)
+      const cur = latest.current
+      if (!cur || cur.id !== p.id) return setSpkJob({ phase: 'idle' })
+      const { segments, speakers } = applyDiarization(cur.segments, r.activity)
+      edit(() => segments)
+      setProject((c) => (c?.id === p.id ? { ...c, speakers } : c))
+      setSpkJob({ phase: 'done', seconds: (performance.now() - t0) / 1000, found: speakers.length })
+    } catch (err) {
+      console.error(err)
+      setSpkJob({ phase: 'error', message: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  const renameSpeaker = (id: string, name: string) =>
+    setProject((cur) => (cur ? { ...cur, speakers: cur.speakers?.map((x) => (x.id === id ? { ...x, name } : x)), updatedAt: Date.now() } : cur))
+  const mergeSpeakers = (from: string, into: string) => {
+    // The merged speaker stays in the list (hidden once it has no lines) so undo can restore it.
+    edit((segs) => mergeSpeaker(segs, from, into))
+  }
+  const clearSpeakers = () => {
+    edit((segs) => segs.map((x) => (x.speaker ? { ...x, speaker: undefined } : x)))
+    setProject((cur) => (cur ? { ...cur, speakers: undefined } : cur))
+    setSpk(null)
+  }
+  const shownSpeakers = useMemo(() => activeSpeakers(project?.speakers, project?.segments ?? []), [project?.speakers, project?.segments])
+  const segColor = useCallback((s: Segment) => speakerColor(project?.speakers, s.speaker), [project?.speakers])
+
   const activeId = useMemo(() => findActive(project?.segments ?? [], currentTime), [project?.segments, currentTime])
   const isVideo = project?.mediaType.startsWith('video') ?? false
   const resumable = project && !project.complete && !busy && project.processedSeconds < project.duration
+  const spokenLanguage = project?.language === 'auto' ? project.detectedLanguage : project?.language
+  const canTranslate = !!project && project.complete && !busy && project.task !== 'translate' && !!spokenLanguage && spokenLanguage !== 'en'
 
   return (
     <div className="app">
@@ -447,7 +545,19 @@ export default function App() {
                   ))}
                 </select>
               </label>
+              <label>
+                Output
+                <select value={task} onChange={(e) => (setTask(e.target.value as typeof task), storeSetting('task', e.target.value))}>
+                  <option value="transcribe">Transcript in the spoken language</option>
+                  <option value="translate">English translation</option>
+                </select>
+              </label>
             </div>
+            {task === 'translate' && (
+              <p className="muted small">
+                Whisper translates any language into English as it listens.{tier === 'best' && ' The Best model can’t translate, so Balanced is used.'}
+              </p>
+            )}
             <p className="muted small">
               {!device
                 ? 'Checking your device…'
@@ -480,7 +590,8 @@ export default function App() {
                 {languageName(project.language === 'auto' ? project.detectedLanguage : project.language) ?? 'Detecting language…'}
                 {project.language === 'auto' && project.detectedLanguage && ' (detected)'}
                 {' · '}
-                {device ? modelFor(project.tier, device).label : project.tier}
+                {device ? modelForTask(project.tier, device, project.task).label : project.tier}
+                {project.task === 'translate' && ' · English translation'}
               </p>
               <Status job={job} project={project} />
               <div className="actions">
@@ -488,11 +599,16 @@ export default function App() {
                   <button onClick={() => transcriber.cancel()}>Stop</button>
                 )}
                 {resumable && <button onClick={() => runJob(project)}>Resume transcription</button>}
+                {canTranslate && (
+                  <button onClick={makeEnglishVersion} title="Translate the speech into English with Whisper (makes a new project)">
+                    Make an English version
+                  </button>
+                )}
               </div>
               <div className="exports">
                 <span className="muted small">Export</span>
                 {(['srt', 'vtt', 'txt'] as ExportFormat[]).map((f) => (
-                  <button key={f} disabled={project.segments.length === 0} onClick={() => downloadExport(project.segments, f, project.name, rules)}>
+                  <button key={f} disabled={project.segments.length === 0} onClick={() => downloadExport(project.segments, f, project.name, rules, shownSpeakers)}>
                     {f.toUpperCase()}
                   </button>
                 ))}
@@ -524,6 +640,17 @@ export default function App() {
                   <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow playback
                 </label>
               </div>
+              <SpeakersPanel
+                speakers={shownSpeakers}
+                counts={speakerCounts}
+                job={spkJob}
+                disabled={busy || project.segments.length === 0}
+                onFind={findSpeakers}
+                onCancel={() => diarizer.cancel()}
+                onRename={renameSpeaker}
+                onMerge={mergeSpeakers}
+                onClear={clearSpeakers}
+              />
               <RulesPanel
                 rules={rules}
                 issueCount={issues.size}
@@ -545,6 +672,7 @@ export default function App() {
               follow={follow}
               onSeek={seekOnly}
               onRetime={retime}
+              colorOf={segColor}
             />
             <div className="editor" ref={editorRef}>
               {findOpen && (
@@ -553,7 +681,7 @@ export default function App() {
               {project.segments.length === 0 ? (
                 <p className="muted empty">{busy ? 'Text will appear here as it is transcribed…' : 'No speech found.'}</p>
               ) : (
-                <TranscriptEditor segments={project.segments} activeId={activeId} follow={follow} actions={editorActions} issues={issues} />
+                <TranscriptEditor segments={project.segments} activeId={activeId} follow={follow} actions={editorActions} issues={issues} speakers={shownSpeakers} />
               )}
             </div>
           </section>

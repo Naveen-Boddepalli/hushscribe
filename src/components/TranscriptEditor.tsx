@@ -2,7 +2,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { formatClock } from '../lib/export'
 import { newId } from '../lib/segments'
 import type { Issue } from '../lib/rules'
-import type { Segment } from '../lib/types'
+import { speakerColor, turnStart } from '../lib/speakers'
+import type { Segment, Speaker } from '../lib/types'
 
 export interface EditorActions {
   onSeek: (seconds: number) => void
@@ -15,6 +16,8 @@ export interface EditorActions {
   onMergeNext: (id: string, text: string) => void
   onDelete: (id: string) => void
   onUndo: () => void
+  /** Give a line to a speaker; 'new' adds a speaker. */
+  onSpeaker: (id: string, speaker: string) => void
 }
 
 interface Props {
@@ -23,11 +26,12 @@ interface Props {
   activeId: string | null
   follow: boolean
   issues: Map<string, Issue[]>
+  speakers?: Speaker[]
 }
 
 type Focus = { id: string; offset: number }
 
-export function TranscriptEditor({ segments, activeId, follow, actions, issues }: Props) {
+export function TranscriptEditor({ segments, activeId, follow, actions, issues, speakers }: Props) {
   const listRef = useRef<HTMLOListElement>(null)
   const pendingFocus = useRef<Focus | null>(null)
   const setFocus = useCallback((f: Focus) => void (pendingFocus.current = f), [])
@@ -62,6 +66,7 @@ export function TranscriptEditor({ segments, activeId, follow, actions, issues }
           issue={issues.get(s.id)?.map((x) => x.message).join('\n')}
           actions={actions}
           setFocus={setFocus}
+          speakers={speakers}
         />
       ))}
     </ol>
@@ -76,6 +81,7 @@ const Row = memo(function Row({
   issue,
   actions,
   setFocus,
+  speakers,
 }: {
   segment: Segment
   prev?: Segment
@@ -85,10 +91,36 @@ const Row = memo(function Row({
   issue?: string
   actions: EditorActions
   setFocus: (f: Focus) => void
+  speakers?: Speaker[]
 }) {
   const id = segment.id
+  const hasSpeakers = !!speakers?.length
+  const turn = hasSpeakers && turnStart(segment, prev)
+  const color = speakerColor(speakers, segment.speaker)
+  const picker = (cls: string) => (
+    <select
+      className={cls}
+      value={segment.speaker ?? ''}
+      style={color ? { color } : undefined}
+      onChange={(e) => actions.onSpeaker(id, e.target.value)}
+      aria-label="Speaker of this line"
+      title="Speaker of this line"
+    >
+      {!segment.speaker && <option value="">Unknown</option>}
+      {speakers!.map((sp) => (
+        <option key={sp.id} value={sp.id}>
+          {sp.name}
+        </option>
+      ))}
+      <option value="new">+ New speaker</option>
+    </select>
+  )
   return (
-    <li className={`seg${active ? ' active' : ''}${issue ? ' has-issue' : ''}`} data-id={id}>
+    <li
+      className={`seg${active ? ' active' : ''}${issue ? ' has-issue' : ''}${turn ? ' turn' : ''}`}
+      data-id={id}
+      style={color ? ({ '--spk': color } as React.CSSProperties) : undefined}
+    >
       <button className="ts" onClick={() => actions.onSeek(segment.start)} title={`Play from here (${formatClock(segment.start)}–${formatClock(segment.end)})`}>
         {formatClock(segment.start)}
       </button>
@@ -97,6 +129,8 @@ const Row = memo(function Row({
           !
         </span>
       )}
+      <div className="seg-body">
+      {turn && picker('spk')}
       <div
         // Remount when the text changes from outside (undo, split, merge) so
         // the DOM never holds stale edits.
@@ -146,7 +180,9 @@ const Row = memo(function Row({
       >
         {segment.text}
       </div>
+      </div>
       <span className="seg-tools">
+        {hasSpeakers && !turn && picker('spk spk-mini')}
         {!isLast && (
           <button onClick={() => actions.onMergeNext(id, segment.text)} title="Join with the next line" aria-label="Join with next line">
             ⤓

@@ -185,7 +185,11 @@ export function cluster(emb: Float32Array[], groups: number[], opts: ClusterOpti
     clusters--
     for (let k = 0; k < n; k++) if (alive[k] && (k === a || nn[k] === a || nn[k] === b)) scan(k)
     // A merge can also make a cluster closer to others than their old nearest.
-    for (let k = 0; k < n; k++) if (alive[k] && k !== a && D[a][k] < nnD[k]) ((nnD[k] = D[a][k]), (nn[k] = a))
+    for (let k = 0; k < n; k++)
+      if (alive[k] && k !== a && D[a][k] < nnD[k]) {
+        nnD[k] = D[a][k]
+        nn[k] = a
+      }
   }
 
   const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])))
@@ -263,7 +267,10 @@ export function speakerAt(act: Float32Array[], start: number, end: number): numb
     act.forEach((row, k) => {
       let v = 0
       for (let f = Math.max(0, a); f <= Math.min(row.length - 1, b); f++) v += row[f]
-      if (v > bestV) ((bestV = v), (best = k))
+      if (v > bestV) {
+        bestV = v
+        best = k
+      }
     })
     return best
   }
@@ -351,7 +358,11 @@ export function speakerError(ref: { speaker: string; start: number; end: number 
   const all = [...pairs].flatMap(([h, m]) => [...m].map(([r, c]) => ({ h, r, c }))).sort((a, b) => b.c - a.c)
   const map = new Map<string, string>()
   const used = new Set<string>()
-  for (const { h, r } of all) if (!map.has(h) && !used.has(r)) (map.set(h, r), used.add(r))
+  for (const { h, r } of all)
+    if (!map.has(h) && !used.has(r)) {
+      map.set(h, r)
+      used.add(r)
+    }
   const wrong = samples.filter(([r, h]) => !h || map.get(h) !== r).length
   return total ? wrong / total : 0
 }

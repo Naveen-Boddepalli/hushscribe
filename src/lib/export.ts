@@ -1,5 +1,5 @@
 import { wrapLines } from './rules'
-import type { Segment, SubtitleRules } from './types'
+import type { Segment, Speaker, SubtitleRules } from './types'
 
 /** 3723.5 → "01:02:03,500" (SRT) or "01:02:03.500" (VTT). */
 export function formatTimestamp(seconds: number, separator: ',' | '.'): string {
@@ -23,21 +23,35 @@ export function formatClock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
-/** Non-empty cues; with rules, text is broken into display lines. */
-const cues = (segments: Segment[], rules?: SubtitleRules) =>
-  segments
-    .map((s) => ({
-      ...s,
-      text: rules ? wrapLines(s.text, rules.maxCharsPerLine, rules.maxLines).join('\n') : s.text.trim(),
-    }))
-    .filter((s) => s.text.length > 0)
+const nameOf = (speakers: Speaker[] | undefined, id?: string) => (id && speakers?.find((x) => x.id === id)?.name) || ''
 
-export function toTxt(segments: Segment[]): string {
-  return cues(segments).map((s) => s.text).join('\n') + '\n'
+/**
+ * Non-empty cues; with rules, text is broken into display lines. With
+ * speakers, the first cue of each turn starts with the speaker's name.
+ */
+const cues = (segments: Segment[], rules?: SubtitleRules, speakers?: Speaker[]) => {
+  const list = segments.filter((s) => s.text.trim().length > 0)
+  return list.map((s, i) => {
+    const name = speakers && s.speaker !== list[i - 1]?.speaker ? nameOf(speakers, s.speaker) : ''
+    const text = (name ? `${name}: ` : '') + s.text.trim()
+    return { ...s, text: rules ? wrapLines(text, rules.maxCharsPerLine, rules.maxLines).join('\n') : text }
+  })
 }
 
-export function toSrt(segments: Segment[], rules?: SubtitleRules): string {
-  return cues(segments, rules)
+/** Plain text; with speakers, one paragraph per turn headed by name and time. */
+export function toTxt(segments: Segment[], _rules?: SubtitleRules, speakers?: Speaker[]): string {
+  const list = segments.filter((s) => s.text.trim().length > 0)
+  if (!speakers?.length || !list.some((s) => s.speaker)) return list.map((s) => s.text.trim()).join('\n') + '\n'
+  const paras: string[] = []
+  list.forEach((s, i) => {
+    if (i > 0 && s.speaker === list[i - 1].speaker) paras[paras.length - 1] += ` ${s.text.trim()}`
+    else paras.push(`${nameOf(speakers, s.speaker) || 'Unknown'} (${formatClock(s.start)})\n${s.text.trim()}`)
+  })
+  return paras.join('\n\n') + '\n'
+}
+
+export function toSrt(segments: Segment[], rules?: SubtitleRules, speakers?: Speaker[]): string {
+  return cues(segments, rules, speakers)
     .map(
       (s, i) =>
         `${i + 1}\n${formatTimestamp(s.start, ',')} --> ${formatTimestamp(s.end, ',')}\n${s.text}\n`,
@@ -45,24 +59,31 @@ export function toSrt(segments: Segment[], rules?: SubtitleRules): string {
     .join('\n')
 }
 
-export function toVtt(segments: Segment[], rules?: SubtitleRules): string {
+const escapeVtt = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** WebVTT; speakers are written as voice spans (<v Name>), which players understand. */
+export function toVtt(segments: Segment[], rules?: SubtitleRules, speakers?: Speaker[]): string {
   const body = cues(segments, rules)
-    .map((s) => `${formatTimestamp(s.start, '.')} --> ${formatTimestamp(s.end, '.')}\n${s.text}\n`)
+    .map((s) => {
+      const name = nameOf(speakers, s.speaker)
+      const text = name ? `<v ${escapeVtt(name)}>${escapeVtt(s.text)}` : escapeVtt(s.text)
+      return `${formatTimestamp(s.start, '.')} --> ${formatTimestamp(s.end, '.')}\n${text}\n`
+    })
     .join('\n')
   return `WEBVTT\n\n${body}`
 }
 
 export type ExportFormat = 'txt' | 'srt' | 'vtt'
 
-const builders: Record<ExportFormat, [(s: Segment[], r?: SubtitleRules) => string, string]> = {
+const builders: Record<ExportFormat, [(s: Segment[], r?: SubtitleRules, sp?: Speaker[]) => string, string]> = {
   txt: [toTxt, 'text/plain'],
   srt: [toSrt, 'application/x-subrip'],
   vtt: [toVtt, 'text/vtt'],
 }
 
-export function downloadExport(segments: Segment[], format: ExportFormat, baseName: string, rules?: SubtitleRules) {
+export function downloadExport(segments: Segment[], format: ExportFormat, baseName: string, rules?: SubtitleRules, speakers?: Speaker[]) {
   const [build, mime] = builders[format]
-  downloadBlob(new Blob([build(segments, rules)], { type: `${mime};charset=utf-8` }), `${stripExt(baseName)}.${format}`)
+  downloadBlob(new Blob([build(segments, rules, speakers)], { type: `${mime};charset=utf-8` }), `${stripExt(baseName)}.${format}`)
 }
 
 export const stripExt = (name: string) => name.replace(/\.[^.]+$/, '')

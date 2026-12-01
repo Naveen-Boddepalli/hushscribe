@@ -113,6 +113,8 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 /* Workspace */
 .workspace { display: grid; grid-template-columns: minmax(300px, 42%) 1fr; grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: 'player editor' 'timeline timeline'; height: 100%; }
 .player { grid-area: player; }
+/* Grid items may not grow to fit wide content (the timeline strip is thousands of px wide). */
+.workspace > * { min-width: 0; }
 .editor { grid-area: editor; }
 .timeline { grid-area: timeline; }
 .player { padding: 20px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
@@ -153,8 +155,8 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .edit-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .edit-bar .follow { margin-left: 4px; }
 .hint { margin: 0; }
-.seg-tools { display: flex; gap: 2px; opacity: 0; transition: opacity .1s; }
-.seg:hover .seg-tools, .seg:focus-within .seg-tools { opacity: 1; }
+.seg-tools { display: flex; gap: 2px; opacity: 0; pointer-events: none; transition: opacity .1s; }
+.seg:hover .seg-tools, .seg:focus-within .seg-tools { opacity: 1; pointer-events: auto; }
 .seg-tools button { border: 0; background: none; padding: 0 6px; color: var(--muted); font-size: 15px; line-height: 1.6; cursor: pointer; }
 .seg-tools button:hover { color: var(--text); }
 .rules { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
@@ -236,3 +238,25 @@ button.link { border: 0; background: none; color: var(--muted); text-decoration:
 .positions span { display: flex; gap: 4px; }
 .positions button { flex: 1; padding: 3px 6px; }
 .positions button.on { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Speakers */
+.seg { position: relative; }
+.seg::before { content: ''; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px; border-radius: 2px; background: var(--spk, transparent); }
+/* Row tools float over the end of the line, so they take no width when hidden. */
+.seg-tools { position: absolute; right: 4px; top: 4px; align-items: center; background: var(--panel); border-radius: 6px; box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
+.seg-tools:not(:has(*)) { display: none; }
+.seg.turn { margin-top: 8px; }
+.seg-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.seg-body .text { flex: none; }
+select.spk { align-self: flex-start; border: 0; background: none; padding: 0 2px; font-weight: 600; font-size: 13px; cursor: pointer; color: var(--muted); }
+select.spk:hover, select.spk:focus { background: var(--panel); }
+select.spk-mini { font-weight: 500; font-size: 12px; max-width: 110px; }
+.speakers-panel { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.speakers-panel summary { cursor: pointer; }
+.spk-find { display: flex; gap: 8px; align-items: flex-end; margin: 10px 0 4px; flex-wrap: wrap; }
+.spk-find label { display: flex; flex-direction: column; gap: 4px; }
+.spk-list { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.spk-list li { display: flex; align-items: center; gap: 8px; }
+.spk-list input { flex: 1; min-width: 0; }
+.spk-list select { max-width: 120px; }
+.spk-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
