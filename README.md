@@ -36,6 +36,18 @@ Chrome or Edge on desktop gives the fast WebGPU path. Other browsers fall back t
 - `src/lib/burn.ts`: MP4 export, re-encoded with WebCodecs via Mediabunny (H.264, audio copied through)
 - `src/lib/ass.ts`: styled ASS subtitles for video editors
 - `src/lib/fonts.ts`: open-licence caption fonts (SIL OFL 1.1, via Fontsource), bundled so captions work offline
+- `src/workers/diarize.worker.ts` + `src/lib/diarize.ts`: speaker labels. A segmentation model finds up to 3 voices per 10 s window, a voice-print model describes each, and clustering links them across the file (two voices heard together are never merged). Each word gets the speaker most active while it was spoken; lines are split where the speaker changes
+- Translation: Whisper's built-in `translate` task turns any supported language into English (Whisper small is used, since large-v3-turbo can't translate)
 - `public/sw.js`: offline app shell; models are cached by Transformers.js
 
 The page is served cross-origin isolated (COOP/COEP) so multithreaded WASM works. Any third-party asset must send CORS or CORP headers.
+
+## Credits
+
+Models run in your browser and are downloaded from Hugging Face on first use:
+
+- [Whisper](https://github.com/openai/whisper) (MIT), ONNX exports by onnx-community
+- [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
+- [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT), ONNX export by onnx-community
+- [WeSpeaker ResNet34-LM](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); ONNX export by onnx-community
+- Caption fonts: Inter, Montserrat, Poppins, Anton, Bebas Neue, Bangers, Lora (SIL OFL 1.1)

@@ -239,7 +239,7 @@ Always show the download size before fetching, and allow cancelling.
 - [x] **Waveform timeline:** peaks stored with the project (100/s, ~360 KB per hour). Drag a line's edges to retime it, drag the middle to move it, click to seek, zoom with buttons or ⌘/Ctrl + scroll, "Fit" for the whole file. Lines that break the rules are outlined
 - [x] **Karaoke highlight** of the spoken word in the transcript (CSS Custom Highlight API, no DOM changes)
 - [x] **Find and replace** (⌘F), with in-place highlights and one-step "Replace all"
-- [ ] Not yet: speaker labels (M4), snapping timeline edges to word boundaries, a virtualised transcript list for very long files (all rows are in the DOM today), keyboard shortcuts for nudging times
+- [ ] Not yet: snapping timeline edges to word boundaries, a virtualised transcript list for very long files (all rows are in the DOM today), keyboard shortcuts for nudging times
 
 ### M3 Burned-in captions progress (started 2026-12-01)
 
@@ -252,6 +252,18 @@ Always show the download size before fetching, and allow cancelling.
 - [x] **MP4 export** with the chosen style and shape, no watermark, with a Cancel button. A 60 s 1080×1920 clip exports in ~12 s with the Bold creator preset; landscape 16:9 with blurred fill in ~21 s (hidden browser pane, so likely lower bounds). Target was under 60 s
 - [x] **ASS export** with matching font, colours, outline, box and position; the highlighted word is written as one event per word
 - [ ] Not yet: the ffmpeg.wasm fallback for browsers without WebCodecs encoding (they get a message pointing to ASS instead), playback checks of exported files on iPhone, Android and social uploads, testing in Safari and Firefox, emoji/keyword highlighting (Later)
+
+### M4 Speakers + translate progress (started 2026-12-01)
+
+- [x] **Speaker labels** with pyannote segmentation 3.0 (MIT, 6 MB) + WeSpeaker ResNet34-LM voice prints (CC BY 4.0, 26 MB, attributed in the app and README). 10 s windows every 5 s; average-linkage clustering on cosine distance (threshold 0.4) where two voices heard in the same window can never merge; clusters with under 5% of the speech fold into the nearest one. Each word gets the most active speaker; lines split where the speaker changes; runs under 0.5 s are folded into neighbours
+- [x] **Speaker editing:** "Find speakers" (detect, or pick 2–6), rename, merge ("same person"), reassign a single line or add a new speaker from the transcript, all undoable. Speaker colours on the transcript and the timeline
+- [x] **Exports with speakers:** TXT as one paragraph per turn ("Name (0:12)"), SRT names the speaker at each turn, VTT uses `<v Name>` voice spans
+- [x] **Translate to English** with Whisper's `translate` task: an "Output" choice on the start screen, or "Make an English version" on a finished non-English project (a new project, same recording). large-v3-turbo can't translate, so Best falls back to Balanced (Whisper small) for translation
+- [ ] Not yet: the acceptance test on **5 real interviews** (only synthetic voices so far, below), speaker colours or names in burned-in captions and ASS, overlapping speech shown as two speakers (each word gets one)
+
+**Speaker test (synthetic, macOS voices, 2026-12-01):** a 1:31 two-voice interview (17 turns) has 3.0% speaker error; a 1:46 three-voice interview with a phone-in caller (20 turns) has 3.7% error, and 33 of 36 transcript lines get the right speaker. The misses are the caller's first 4 s and her 2-word reply, where the segmentation model hears two similar female voices as one. Finding speakers takes ~4 s for 1:46 on the Mac with voice prints on WebGPU (~400 ms per print on WASM, ~95 ms on WebGPU, so roughly 2–3 minutes per hour of audio on WebGPU). Clean TTS voices are easy; real recordings with crosstalk and room noise will do worse, so measure on real interviews before promising accuracy.
+
+**Translation test:** a 15 s French clip. Whisper base gets the gist but flips meaning in places ("it's no longer private"); Whisper small is accurate ("Your recordings never leave your device, it is more private").
 
 ### Measurements so far
 

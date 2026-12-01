@@ -109,7 +109,14 @@ export function SpeakersPanel({ speakers, counts, job, disabled, onFind, onCance
           ))}
         </ul>
       )}
-      <p className="muted small hint">Runs on this device. Pick the number of speakers if detection gets it wrong; fix single lines from the transcript.</p>
+      <p className="muted small hint">
+        Runs on this device. Pick the number of speakers if detection gets it wrong; fix single lines from the transcript. Models: pyannote
+        segmentation 3.0 (MIT) and WeSpeaker ResNet34 (
+        <a href="https://github.com/wenet-e2e/wespeaker" target="_blank" rel="noreferrer">
+          WeNet
+        </a>
+        , CC BY 4.0).
+      </p>
     </details>
   )
 }
