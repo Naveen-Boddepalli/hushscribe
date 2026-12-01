@@ -146,3 +146,22 @@ Each phase ships on its own, gets a before/after screenshot and is committed sep
 1. Visual direction: **Midnight Studio** (recommended), Paper, or Polish only.
 2. Icons: `lucide-react` (recommended, tree-shaken) or a hand-made SVG sprite.
 3. Whether the ⌘K command palette is in scope now or later.
+
+---
+
+## 7. Status (2026-12-01)
+
+**Done** (commits 6a4cf31, 57789ea): Midnight Studio chosen, with lucide-react icons.
+- Phase 0: tokens, the System/Light/Dark switch, primitives (Tabs, Menu, toasts, Range, tooltips) and the stylesheet split into `src/styles/`.
+- Phases 1–4: the sidebar, start screen, processing view and workspace.
+- Phase 5, partly: view transitions, toasts and micro-interactions.
+- Phase 6, partly: phone layout.
+- Checks: unit tests, lint and the offline e2e test pass. The bundle grew by about 11 KB of gzipped JS and 7 KB of gzipped CSS.
+
+**Not done yet:**
+- ⌘K command palette and the `?` shortcuts sheet.
+- Sidebar collapsing to an icon rail.
+- Renaming a project in place.
+- Undo toast for deleting a project (it still asks to confirm).
+- Lighthouse pass.
+- Restyling the marketing site (`public/site.css`) to the same tokens.
