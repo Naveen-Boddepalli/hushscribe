@@ -28,6 +28,6 @@
     Cache-Control = "no-cache"
 
 [[headers]]
-  for = "/index.html"
+  for = "/app/*"
   [headers.values]
     Cache-Control = "no-cache"

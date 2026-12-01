@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
-import { LANDING, LANGS, LANGUAGE_INDEX, NOT_FOUND, PRIVACY, SEO_PAGES, languagePage, type Page } from './content.ts'
+import { APP_PATH, LANDING, LANGS, LANGUAGE_INDEX, NOT_FOUND, PRIVACY, SEO_PAGES, languagePage, type Page } from './content.ts'
 import { renderPage, renderRobots, renderSitemap } from './render.ts'
 
 /** Netlify sets URL at build time; fall back to the default site address. */
@@ -11,6 +13,22 @@ export function allPages(): Page[] {
 
 /** '/mp4-to-srt/' → 'mp4-to-srt/index.html'. */
 const fileFor = (path: string) => (path.endsWith('.html') ? path.slice(1) : `${path.slice(1)}index.html`)
+
+/** Files the service worker stores on install: the whole app, so it works offline after one visit. */
+export function precacheList(files: string[]): string[] {
+  const assets = files.filter((f) => f.startsWith('assets/') && !f.endsWith('.woff') && !f.endsWith('.map')).map((f) => `/${f}`)
+  const extras = ['/', '/site.css', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png']
+  return [APP_PATH, ...extras, ...assets.sort()]
+}
+
+/** sw.js with this build's file list; the version changes whenever any file does. */
+function serviceWorker(files: string[]): string {
+  const list = precacheList(files)
+  const version = createHash('sha256').update(list.join('\n')).digest('hex').slice(0, 10)
+  return readFileSync(new URL('./sw.template.js', import.meta.url), 'utf8')
+    .replace("'__VERSION__'", JSON.stringify(version))
+    .replace('__PRECACHE__', JSON.stringify(list, null, 2))
+}
 
 /**
  * Builds the static marketing pages (landing, search pages, one per
@@ -40,13 +58,14 @@ export function sitePages(): Plugin {
       order: 'post',
       handler: () => [{ tag: 'link', attrs: { rel: 'canonical', href: `${siteUrl()}/app/` }, injectTo: 'head' }],
     },
-    generateBundle() {
+    generateBundle(_options, bundle) {
       const site = siteUrl()
       const pages = allPages()
       for (const p of pages) this.emitFile({ type: 'asset', fileName: fileFor(p.path), source: renderPage(p, site) })
       const indexed = pages.filter((p) => p !== NOT_FOUND).map((p) => p.path)
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: renderSitemap([...indexed, '/app/'], site) })
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: renderRobots(site) })
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorker(Object.keys(bundle)) })
     },
   }
 }
