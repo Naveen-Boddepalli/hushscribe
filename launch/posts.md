@@ -147,6 +147,6 @@ Replace `[SITE]` with the live address. Lines marked *(if open source)* only go 
 
 > Shipped Hushscribe: drop in audio or video, get an editable transcript, subtitle files or a captioned MP4. Whisper runs on your device through WebGPU, so nothing is uploaded, and it works offline after the first visit.
 >
-> Stack: React, Transformers.js, ONNX Runtime Web, Mediabunny (WebCodecs) for video, pyannote + WeSpeaker for speaker labels, a service worker for offline, and a static site on Netlify.
+> Stack: React, Transformers.js, ONNX Runtime Web, Mediabunny (WebCodecs) for video, pyannote + WeSpeaker for speaker labels, a service worker for offline, and a static site on Vercel.
 >
 > Free, no signup, no watermark: [SITE]

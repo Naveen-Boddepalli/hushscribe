@@ -17,7 +17,7 @@ last_mapped_at: 2026-12-01
 **Untracked Local Test Media Inside `public/` Pollutes Builds:**
 - Issue: `public/test-media/` stores ~26 MB of local audio and JSON fixtures (`stereo44.wav`, `interview3.wav`, `interview2.wav`, `gaps.wav`, `stereo48.m4a`, `long.m4a`, `french.wav`, `sample.m4a`, etc.). Vite copies `public/` verbatim into `dist/`, inflating `dist/` from ~34 MB to 60 MB locally, while `.gitignore:25` (`test-media`) ignores any directory named `test-media`—so `public/test-media/` is untracked in git and diverges between local/manual builds and CI builds.
 - Files: `public/test-media/`, `.gitignore`
-- Impact: Manual `npm run build` / Netlify CLI deploys upload 26 MB of unused test media; root `test-media/` already exists separately.
+- Impact: Manual `npm run build` / Vercel CLI deploys upload 26 MB of unused test media; root `test-media/` already exists separately.
 - Fix approach: Move fixtures out of `public/test-media/` into `test-media/` (or a dev-only Vite middleware) and anchor `.gitignore` to `/test-media`.
 
 **Stale README Media Script & Unchecked Automation Scripts:**
@@ -115,14 +115,14 @@ last_mapped_at: 2026-12-01
 - Recommendations: Pin immutable Hugging Face commit SHAs on all model loads (or self-host/mirror artifacts with SRI/checksum verification) and validate downloaded tensor shapes.
 
 **Missing Content-Security-Policy (CSP) and Frame Protections:**
-- Issue: `netlify.toml:10-16` sets `COOP`, `COEP`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`, but omits `Content-Security-Policy` and `X-Frame-Options` / `frame-ancestors`.
-- Files: `netlify.toml`
+- Issue: `vercel.json` sets `COOP`, `COEP`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`, but omits `Content-Security-Policy` and `X-Frame-Options` / `frame-ancestors`.
+- Files: `vercel.json`
 - Current mitigation: Zero third-party analytics or script tags; static HTML pages contain no user data.
-- Recommendations: Add a strict CSP in `netlify.toml` restricting `script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self' blob:`, `connect-src 'self' https://huggingface.co https://*.hf.co`, and `frame-ancestors 'none'` so browser policy enforces the zero-upload privacy guarantee.
+- Recommendations: Add a strict CSP in `vercel.json` restricting `script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self' blob:`, `connect-src 'self' https://huggingface.co https://*.hf.co`, and `frame-ancestors 'none'` so browser policy enforces the zero-upload privacy guarantee.
 
 **Global `COEP: require-corp` Fragility:**
-- Issue: `netlify.toml:11-16` and `vite.config.ts:7-10` emit `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Opener-Policy: same-origin` on `/*`.
-- Files: `netlify.toml`, `vite.config.ts`
+- Issue: `vercel.json` and `vite.config.ts:7-10` emit `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Opener-Policy: same-origin` on `/*`.
+- Files: `vercel.json`, `vite.config.ts`
 - Current mitigation: Hugging Face currently sends compatible CORP/CORS headers for ONNX assets.
 - Recommendations: Monitor Hugging Face CDN redirect headers in automated smoke checks and scope COOP/COEP carefully if marketing pages ever embed external assets or if credentialless COEP becomes viable across target browsers.
 
@@ -223,8 +223,8 @@ last_mapped_at: 2026-12-01
 
 **`@huggingface/transformers ^4.3.2` & `onnxruntime-web` 26.8 MB WASM Payload:**
 - Risk: Relies on undocumented internal fields of `AutomaticSpeechRecognitionPipeline` (`src/lib/language.ts`, `src/workers/asr.worker.ts`), hardcoded explicit imports of `onnxruntime-web/ort-wasm-simd-threaded.asyncify.{mjs,wasm}?url`, and a 26.8 MB WASM binary (`dist/assets/ort-wasm-simd-threaded.asyncify-*.wasm`).
-- Impact: File size exceeds Cloudflare Pages' 25 MiB per-file limit (`plan.md:367`), locking static hosting to providers permitting >25 MB assets (Netlify) and imposing a ~29 MB initial SW precache.
-- Migration plan: Keep `netlify.toml` hosting constraints documented, decouple internal pipeline casts behind adapter validation, and evaluate WebGPU-only/split WASM builds if Transformers.js exposes smaller runtime variants.
+- Impact: File size exceeds Cloudflare Pages' 25 MiB per-file limit (`plan.md:367`), locking static hosting to providers permitting >25 MB assets (Vercel) and imposing a ~29 MB initial SW precache.
+- Migration plan: Keep `vercel.json` hosting constraints documented, decouple internal pipeline casts behind adapter validation, and evaluate WebGPU-only/split WASM builds if Transformers.js exposes smaller runtime variants.
 
 **`mediabunny ^1.66.5` & Browser WebCodecs Support:**
 - Risk: All streaming demuxing and H.264 MP4 muxing depend on `mediabunny` (`src/lib/audio.ts:97`, `src/lib/burn.ts:1-14`) and browser `VideoEncoder` H.264 support (`src/lib/burn.ts:30-33`).
@@ -232,7 +232,7 @@ last_mapped_at: 2026-12-01
 - Migration plan: Add automated Playwright E2E coverage for `streamDecode` and `burnCaptions` across containers (MP4, MOV, WebM, MKV).
 
 **Hugging Face Hub Runtime Availability:**
-- Risk: First-run ASR, VAD, and diarization model downloads depend entirely on `huggingface.co` / CDN LFS uptime and CORS/CORP headers (`netlify.toml:9`).
+- Risk: First-run ASR, VAD, and diarization model downloads depend entirely on `huggingface.co` / CDN LFS uptime and CORS/CORP headers (`vercel.json`).
 - Impact: Any CDN outage or header change blocks new users from initializing models.
 - Migration plan: Consider mirroring pinned model revisions on an owned CORS/CORP-enabled bucket or CDN fallback.
 

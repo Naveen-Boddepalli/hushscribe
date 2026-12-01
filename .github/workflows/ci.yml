@@ -69,61 +69,58 @@ jobs:
           key: e2e-profile-${{ runner.os }}-${{ hashFiles('src/lib/models.ts') }}
       - name: Run E2E tests (playwright)
         run: npm run test:e2e
-  deploy:
-    # Continuous deployment to Netlify, only after every check above passes.
-    # Pushes to main go to production; pull requests from this repo get a
-    # preview deploy. Skipped until NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID are
-    # set as repository secrets. If you use this, turn off Netlify's own builds
-    # (Site configuration > Build & deploy > Stop builds) so it doesn't deploy twice.
-    needs: [test, test-e2e]
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+  deploy_vercel:
+    # Continuous deployment to Vercel, only after every check above passes.  # @heurix:preserve
+    # Pushes to main go to production; pull requests from this repo get a preview.  # @heurix:preserve
+    # Skipped until VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID are set as  # @heurix:preserve
+    # repository secrets. vercel.json turns off Vercel's own Git deploys.  # @heurix:preserve
+    name: Deploy to Vercel
+    needs:
+      - test
+      - test-e2e
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository  # @heurix:preserve previews for PRs from this repo
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
+    timeout-minutes: 20
+    concurrency:  # @heurix:preserve one deploy at a time per branch
       group: deploy-${{ github.ref }}
       cancel-in-progress: false
-    env:
-      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    env:  # @heurix:preserve the CLI reads these
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
-      - name: Check for Netlify secrets
+      - name: Check for Vercel secrets  # @heurix:preserve skip cleanly until the secrets exist
         id: secrets
         run: |
-          if [ -n "$NETLIFY_AUTH_TOKEN" ] && [ -n "$NETLIFY_SITE_ID" ]; then
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Netlify deploy skipped: set the NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID repository secrets to enable it."
+            echo "::notice::Vercel deploy skipped: set the VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID repository secrets to enable it."
           fi
       - name: Checkout repository
         if: steps.secrets.outputs.ready == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
-      - name: Set up Node.js 24.x
+      - name: Set up Node.js 24.x  # @heurix:preserve vercel build runs the build on this runner
         if: steps.secrets.outputs.ready == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7
         with:
           cache: npm
           node-version: 24.x
           cache-dependency-path: package-lock.json
-      - name: Install dependencies
+      - name: Install dependencies  # @heurix:preserve
         if: steps.secrets.outputs.ready == 'true'
         run: npm ci
-      - name: Build
-        if: steps.secrets.outputs.ready == 'true'
-        run: npm run build
-      - name: Deploy to Netlify
+      - name: Deploy to Vercel (Production)  # @heurix:preserve official CLI instead of a third-party action
         if: steps.secrets.outputs.ready == 'true'
         env:
           PROD: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SITE_URL: ${{ vars.SITE_URL }}  # optional repository variable, for a custom domain
         run: |
-          if [ "$PROD" = "true" ]; then
-            npx --yes netlify-cli@27.22.0 deploy --dir=dist --prod --json > deploy.json
-            url=$(jq -r '.url' deploy.json)
-          else
-            npx --yes netlify-cli@27.22.0 deploy --dir=dist --alias="pr-$PR_NUMBER" --json > deploy.json
-            url=$(jq -r '.deploy_url' deploy.json)
-          fi
+          if [ "$PROD" = "true" ]; then env=production; flag=--prod; else env=preview; flag=; fi
+          npx --yes vercel@68.0.0 pull --yes --environment="$env" --token="$VERCEL_TOKEN"
+          npx --yes vercel@68.0.0 build $flag --token="$VERCEL_TOKEN"
+          url=$(npx --yes vercel@68.0.0 deploy --prebuilt $flag --token="$VERCEL_TOKEN")
           echo "Deployed: $url"
-          echo "### Netlify deploy: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Vercel deploy: $url" >> "$GITHUB_STEP_SUMMARY"

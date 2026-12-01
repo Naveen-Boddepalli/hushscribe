@@ -24,9 +24,9 @@ hushscribe/
 │   ├── ui/                  # Reusable generic UI primitives (Menu, Range, Tabs, Toaster, toast)
 │   └── workers/             # Dedicated ES module Web Workers (ASR, Silero VAD, speaker diarization)
 ├── test-media/              # Gitignored local audio samples for manual/benchmark runs
-├── .github/                 # CI/CD workflows (lint/test/build, Playwright E2E, Netlify deploy, Dependabot)
+├── .github/                 # CI/CD workflows (lint/test/build, Playwright E2E, Vercel deploy, Dependabot)
 ├── .planning/               # GSD planning and codebase analysis documents
-├── netlify.toml             # Hosting headers (COOP/COEP cross-origin isolation, immutable assets, no-cache SW)
+├── vercel.json             # Hosting headers (COOP/COEP cross-origin isolation, immutable assets, no-cache SW)
 ├── package.json             # Scripts, React 19 / Transformers.js / Mediabunny / Vite 8 / Vitest 5 deps
 ├── tsconfig.json            # TypeScript project references (tsconfig.app.json + tsconfig.node.json)
 └── vite.config.ts           # Vite bundler config (COOP/COEP dev headers, /app/ rollup entry, sitePages plugin)
@@ -111,7 +111,7 @@ hushscribe/
 - `vite.config.ts`: Build configuration, COOP/COEP headers, ES worker format, and `optimizeDeps.exclude` for `@huggingface/transformers`.
 - `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json`: TypeScript compiler settings (`src/` vs `vite.config.ts` + `site/`).
 - `.oxlintrc.json`: Oxlint rules (`react`, `typescript`, `oxc` plugins, hooks enforcement).
-- `netlify.toml`: Production headers (`COOP`, `COEP`, `immutable` `/assets/*`, `no-cache` `/sw.js` and `/app/*`).
+- `vercel.json`: Production headers (`COOP`, `COEP`, `immutable` `/assets/*`, `no-cache` `/sw.js` and `/app/*`).
 - `.heurix.toml` & `.github/workflows/ci.yml`: CI/CD pipeline configuration (`test`, `test-e2e`, `deploy`).
 - `.nvmrc`: Pins Node.js major version (`24`).
 

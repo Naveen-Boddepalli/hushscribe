@@ -20,7 +20,7 @@ last_mapped_at: 2026-12-01
 
 **Environment:**
 - **Browser (Production target):** Modern desktop browsers supporting ES2023, module Web Workers (`{ type: 'module' }`), WebGPU (`navigator.gpu`), WebAssembly SIMD + threads (`SharedArrayBuffer` enabled by COOP/COEP headers), WebCodecs (`VideoEncoder`, `AudioDecoder`), Web Audio API (`AudioContext`, `OfflineAudioContext`), Canvas 2D / `OffscreenCanvas`, IndexedDB, Cache API, `localStorage`, and Service Workers.
-- **Node.js `24`** (`.nvmrc` pins `24`; `netlify.toml` sets `NODE_VERSION = "24"`; `.github/workflows/ci.yml` targets `24.x`; local runtime `v24.16.0`) — Runs Vite dev/build/preview, `tsc -b`, Vitest, `oxlint`, and Playwright automation scripts (`e2e/*.mjs`, `scripts/*.mjs`). Node 24's native TypeScript execution allows `e2e/bench.mjs` to import `../src/lib/wer.ts` directly.
+- **Node.js `24`** (`.nvmrc` pins `24`; `.github/workflows/ci.yml` targets `24.x`; local runtime `v24.16.0`) — Runs Vite dev/build/preview, `tsc -b`, Vitest, `oxlint`, and Playwright automation scripts (`e2e/*.mjs`, `scripts/*.mjs`). Node 24's native TypeScript execution allows `e2e/bench.mjs` to import `../src/lib/wer.ts` directly.
 
 **Package Manager:**
 - npm (`12.0.1` local; `"type": "module"` in `package.json`; CI uses `npm ci`)
@@ -60,7 +60,7 @@ last_mapped_at: 2026-12-01
 
 **Environment:**
 - No `.env` or secret files exist in the repository.
-- Optional build-time variables: `URL` (provided by Netlify) or `SITE_URL`, defaulting to `https://hushscribe-transcription.netlify.app` in `site/plugin.ts` for canonical links, Open Graph URLs, `sitemap.xml`, and `robots.txt`.
+- Optional build-time variables: `SITE_URL` or `VERCEL_PROJECT_PRODUCTION_URL` (provided by Vercel), defaulting to `https://hushscribe.vercel.app` in `site/plugin.ts` for canonical links, Open Graph URLs, `sitemap.xml`, and `robots.txt`.
 - Optional script variable: `HEADED` in `e2e/offline.mjs`, `e2e/bench.mjs`, and `scripts/readme-media.mjs` to launch Playwright Chrome in headed mode.
 - Production mode flag: `import.meta.env.PROD` in `src/lib/offline.ts` enables `/sw.js` service-worker registration only in production builds.
 - Client preferences persisted in `localStorage` (`hushscribe.theme`, `hushscribe.tier`, `hushscribe.language`, `hushscribe.task`, `hushscribe.vocabulary`, `hushscribe.presets`) via `app/index.html`, `src/App.tsx`, `src/lib/theme.ts`, and `src/components/CaptionPanel.tsx`.
@@ -71,7 +71,7 @@ last_mapped_at: 2026-12-01
 - `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` — TypeScript project references separating browser source (`src/`) from Node build scripts (`vite.config.ts`, `site/`).
 - `.oxlintrc.json` — Oxlint config enabling `react`, `typescript`, and `oxc` plugins with `react/rules-of-hooks` (`error`) and `react/only-export-components` (`warn`).
 - `.nvmrc` — Specifies Node `24`.
-- `netlify.toml` — Configures Netlify build (`npm run build`, publish `dist`, `NODE_VERSION = "24"`), COOP/COEP headers, security headers, and `Cache-Control` policies.
+- `vercel.json` — Configures the Vercel build (`npm run build`, output `dist`, trailing slashes, Git deploys off), COOP/COEP headers, security headers, and `Cache-Control` policies.
 - `.heurix.toml` — Configures Heurix (`hx`) policy for `.github/workflows/ci.yml` and `.github/dependabot.yml`.
 - `.claude/launch.json` — Local server launch configurations (`dev` on port 5173, `preview` on port 4173, `dev-ui` on port 5174).
 
@@ -83,7 +83,7 @@ last_mapped_at: 2026-12-01
 - macOS required for `npm run media:readme` (`scripts/readme-media.mjs` invokes macOS `say` and `afconvert` CLI tools).
 
 **Production:**
-- Static host supporting custom HTTP response headers (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` for `SharedArrayBuffer` WASM threading) and single-file asset limits above `26.9 MB` (required by `ort-wasm-simd-threaded.asyncify.wasm`; `README.md` notes Cloudflare Pages' 25 MiB cap is unsupported). Configured for Netlify via `netlify.toml`.
+- Static host supporting custom HTTP response headers (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` for `SharedArrayBuffer` WASM threading) and single-file asset limits above `26.9 MB` (required by `ort-wasm-simd-threaded.asyncify.wasm`; `README.md` notes Cloudflare Pages' 25 MiB cap is unsupported). Configured for Vercel via `vercel.json`.
 - End-user browser: Desktop Chromium (Chrome/Edge) recommended for WebGPU acceleration and WebCodecs H.264 MP4 burn-in (`src/lib/models.ts`, `src/lib/burn.ts`); browsers without WebGPU fall back to WASM CPU inference, and browsers without WebCodecs H.264 fall back to ASS/SRT/VTT exports (`src/components/BurnButton.tsx`).
 
 ---
