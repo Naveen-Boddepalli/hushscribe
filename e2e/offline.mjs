@@ -58,6 +58,7 @@ try {
     for (const k of await caches.keys()) if (k.startsWith('hushscribe-shell-')) await caches.delete(k)
     localStorage.setItem('hushscribe.tier', 'fast')
     localStorage.setItem('hushscribe.task', 'transcribe')
+    localStorage.removeItem('hushscribe.vocabulary')
   })
 
   // ── Online ──────────────────────────────────────────────────────────────
