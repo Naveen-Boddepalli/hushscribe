@@ -34,7 +34,7 @@ async function transcribe(page) {
     page.locator('.status.error').waitFor({ timeout: MODEL_TIMEOUT }).then(() => 'error'),
   ])
   if (outcome === 'error') throw new Error(`Transcription failed: ${await page.locator('.status.error').innerText()}`)
-  const text = (await page.locator('.seg [contenteditable]').allInnerTexts()).join(' ').trim()
+  const text = (await page.locator('.seg [contenteditable]').allTextContents()).join(' ').trim()
   const stats = await page.locator('.status.ok .small').innerText().catch(() => '')
   return { text, stats }
 }

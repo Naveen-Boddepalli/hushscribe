@@ -47,10 +47,31 @@ export function BurnButton({ project, settings, speakers, disabled }: { project:
       {working && <button onClick={() => abort.current?.abort()}>Cancel</button>}
       {state.kind === 'done' && (
         <span className="muted small burn-note">
-          Exported in {formatClock(state.seconds)} · {state.mb.toFixed(1)} MB
+          Exported in {formatClock(state.seconds)} · {state.mb.toFixed(1)} MB · <CreditButton />
         </span>
       )}
       {state.kind === 'error' && <span className="small burn-note error-text">{state.message}</span>}
     </>
+  )
+}
+
+/** The video never carries a watermark. This optional line is for the post's description, only if you want it. */
+const CREDIT = `Captions made with Hushscribe, free and private: ${location.origin}`
+
+function CreditButton() {
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      className="link small"
+      title={`Copies “${CREDIT}” for your video description. Optional; nothing is added to the video.`}
+      onClick={() =>
+        void navigator.clipboard.writeText(CREDIT).then(() => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 2000)
+        })
+      }
+    >
+      {copied ? 'Copied' : 'Copy a credit line (optional)'}
+    </button>
   )
 }
