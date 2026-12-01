@@ -76,4 +76,6 @@ export interface Project {
   speakers?: Speaker[]
   /** 'translate' makes an English version of non-English speech. */
   task?: 'transcribe' | 'translate'
+  /** Names and jargon given to Whisper to steer spelling, one per line or comma separated. */
+  vocabulary?: string
 }

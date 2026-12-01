@@ -14,6 +14,8 @@ export type ToWorker =
       language: string
       /** 'translate' outputs English (Whisper's built-in translation). */
       task: 'transcribe' | 'translate'
+      /** Names and jargon to steer spelling (see lib/vocabulary). */
+      vocabulary?: string
       lastSegment?: Segment
       rules: SubtitleRules
     }

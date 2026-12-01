@@ -8,6 +8,7 @@ import type { ModelChoice } from '../lib/models'
 import { chunkAudio, type Chunk } from '../lib/chunk'
 import { chunkBySpeech } from '../lib/vad'
 import { speechProbabilities } from './vad'
+import { parseVocabulary, promptText, promptTokens } from '../lib/vocabulary'
 import type { ChunkMethod, FromWorker, ToWorker } from './protocol'
 import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
@@ -80,6 +81,31 @@ async function planChunks(jobId: number, audio: Float32Array): Promise<Chunk[] |
   return chunks
 }
 
+/** Decoder start tokens carrying the user's vocabulary, or undefined for none. */
+function vocabularyPrompt(vocabulary: string | undefined, language: string, task: 'transcribe' | 'translate'): number[] | undefined {
+  const words = parseVocabulary(vocabulary ?? '')
+  if (!asr || !words.length) return undefined
+  const config = asr.model.generation_config as unknown as {
+    decoder_start_token_id: number
+    lang_to_id?: Record<string, number>
+    task_to_id?: Record<string, number>
+  }
+  const tok = asr.tokenizer
+  // Added (special) tokens may live outside the main vocabulary; encoding the token text finds those.
+  const special = (t: string) => {
+    const id = tok.convert_tokens_to_ids(t) as number | undefined
+    if (id !== undefined && id !== null) return id
+    const ids = tok.encode(t, { add_special_tokens: false })
+    return ids.length === 1 ? ids[0] : undefined
+  }
+  const startOfPrev = special('<|startofprev|>')
+  const lang = config.lang_to_id?.[`<|${language}|>`]
+  const taskId = config.task_to_id?.[task]
+  if (startOfPrev === undefined || lang === undefined || taskId === undefined) return undefined
+  const prompt = tok.encode(promptText(words), { add_special_tokens: false })
+  return promptTokens(prompt, { startOfPrev, startOfTranscript: config.decoder_start_token_id, language: lang, task: taskId })
+}
+
 async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
   if (!asr) throw new Error('Model not loaded')
   const { jobId, audio } = msg
@@ -107,6 +133,8 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
     post({ type: 'language', jobId, code: language })
   }
 
+  const prompt = vocabularyPrompt(msg.vocabulary, language, msg.task)
+
   for (let i = 0; i < chunks.length; i++) {
     if (cancelled.has(jobId)) return finish(true)
     const c = chunks[i]
@@ -116,7 +144,9 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
       return_timestamps: 'word',
       task: msg.task,
       language,
-    })
+      // The prompt replaces the usual start tokens (it already holds language and task).
+      ...(prompt ? { decoder_input_ids: prompt } : {}),
+    } as never)
     const result = Array.isArray(out) ? out[0] : out
     const raw = (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]
     const segments = dropRepeats(groupWords(wordsFromChunks(raw, offset, end), msg.rules), last)

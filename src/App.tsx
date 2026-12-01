@@ -69,6 +69,7 @@ export default function App() {
   const [device, setDevice] = useState<DeviceInfo | null>(null)
   const [tier, setTier] = useState<ModelTier | null>(storedSetting('tier') as ModelTier | null)
   const [language, setLanguage] = useState(storedSetting('language') ?? 'auto')
+  const [vocabulary, setVocabulary] = useState(storedSetting('vocabulary') ?? '')
   const [task, setTask] = useState<'transcribe' | 'translate'>(storedSetting('task') === 'translate' ? 'translate' : 'transcribe')
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [project, setProject] = useState<Project | null>(null)
@@ -147,6 +148,7 @@ export default function App() {
           // Reuse an earlier detection so a resumed job stays in one language.
           language: p.language === 'auto' ? (p.detectedLanguage ?? 'auto') : p.language,
           task: p.task,
+          vocabulary: p.vocabulary,
           lastSegment: p.segments.at(-1),
           rules: p.rules ?? DEFAULT_RULES,
           onLanguage: (code) => setProject((cur) => (cur?.id === p.id ? { ...cur, detectedLanguage: code } : cur)),
@@ -190,6 +192,7 @@ export default function App() {
       language,
       tier,
       task,
+      vocabulary: vocabulary.trim() || undefined,
       segments: [],
       processedSeconds: 0,
       complete: false,
@@ -216,6 +219,7 @@ export default function App() {
       language: src.language === 'auto' ? (src.detectedLanguage ?? 'auto') : src.language,
       tier: src.tier,
       task: 'translate',
+      vocabulary: src.vocabulary,
       segments: [],
       processedSeconds: 0,
       complete: false,
@@ -562,6 +566,16 @@ export default function App() {
                 </select>
               </label>
             </div>
+            <details className="vocab" open={vocabulary.trim().length > 0}>
+              <summary className="small">Custom words (names, jargon)</summary>
+              <textarea
+                rows={3}
+                value={vocabulary}
+                placeholder={'One per line or comma separated, e.g.\nAna Lopez, Hushscribe, ONNX'}
+                onChange={(e) => (setVocabulary(e.target.value), storeSetting('vocabulary', e.target.value))}
+              />
+              <p className="muted small">Whisper sees these before it listens, so it spells them your way. It nudges, it doesn’t force.</p>
+            </details>
             {task === 'translate' && (
               <p className="muted small">
                 Whisper translates any language into English as it listens.{tier === 'best' && ' The Best model can’t translate, so Balanced is used.'}

@@ -137,6 +137,7 @@ const xml = (t: string) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     // Characters XML 1.0 can't hold.
+    // oxlint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
 
 const run = (text: string, props = '') => `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}<w:t xml:space="preserve">${xml(text)}</w:t></w:r>`
