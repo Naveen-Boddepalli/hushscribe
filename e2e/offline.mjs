@@ -6,15 +6,20 @@
 //    Passes only if the transcript comes back and nothing tried to reach the
 //    network: every request is answered by the service worker's cache.
 //
-// Usage: npm run test:e2e   (HEADED=1 to watch). The browser profile lives in
-// e2e/.profile so the ~200 MB model downloads once, not on every run.
+// Usage: npm run test:e2e   (HEADED=1 to watch; BROWSER=firefox or webkit to run
+// in Playwright's Firefox or WebKit instead of Google Chrome). The browser profile
+// lives in e2e/.profile (e2e/.profile-<browser> for the others) so the ~200 MB
+// model downloads once, not on every run.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { preview } from 'vite'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const profile = fileURLToPath(new URL('./.profile', import.meta.url))
+const BROWSER = process.env.BROWSER || 'chrome'
+const engines = { chrome: chromium, firefox, webkit }
+if (!engines[BROWSER]) throw new Error(`BROWSER must be one of ${Object.keys(engines).join(', ')}`)
+const profile = fileURLToPath(new URL(BROWSER === 'chrome' ? './.profile' : `./.profile-${BROWSER}`, import.meta.url))
 const clip = fileURLToPath(new URL('./fixtures/offline-check.wav', import.meta.url))
 const PORT = 4179
 const BASE = `http://localhost:${PORT}`
@@ -40,8 +45,9 @@ async function transcribe(page) {
 }
 
 const server = await preview({ root, logLevel: 'warn', preview: { port: PORT, strictPort: true } })
-const context = await chromium.launchPersistentContext(profile, {
-  channel: 'chrome',
+log(`browser: ${BROWSER}`)
+const context = await engines[BROWSER].launchPersistentContext(profile, {
+  ...(BROWSER === 'chrome' ? { channel: 'chrome' } : {}),
   headless: !process.env.HEADED,
   viewport: { width: 1280, height: 860 },
 })
@@ -92,12 +98,17 @@ try {
   assert.match(second.text, EXPECT)
 
   // Privacy: nothing went past the service worker. data:/blob: never touch the network.
+  // Playwright reports service-worker responses only in Chromium. Elsewhere the server
+  // is stopped and the network is off, so a request the worker didn't answer fails
+  // and shows up in `refused`.
   const network = []
-  for (const r of requests) {
-    const url = r.url()
-    if (url.startsWith('data:') || url.startsWith('blob:')) continue
-    const res = await r.response().catch(() => null)
-    if (!res?.fromServiceWorker()) network.push(url)
+  if (BROWSER === 'chrome') {
+    for (const r of requests) {
+      const url = r.url()
+      if (url.startsWith('data:') || url.startsWith('blob:')) continue
+      const res = await r.response().catch(() => null)
+      if (!res?.fromServiceWorker()) network.push(url)
+    }
   }
   log(`offline: ${requests.length} requests, all answered on the device`)
   assert.deepEqual(refused, [], 'no request should fail while offline')

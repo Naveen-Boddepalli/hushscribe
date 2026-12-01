@@ -294,6 +294,16 @@ ${privacyNote}`,
   }
 }
 
+/** Each language's name in its own script, shown under the English name. */
+const NATIVE: Record<string, string> = {
+  en: 'English', es: 'Español', fr: 'Français', de: 'Deutsch', it: 'Italiano', pt: 'Português', nl: 'Nederlands',
+  ru: 'Русский', uk: 'Українська', pl: 'Polski', tr: 'Türkçe', ja: '日本語', ko: '한국어', zh: '中文',
+  id: 'Bahasa Indonesia', vi: 'Tiếng Việt', ar: 'العربية', hi: 'हिन्दी', ur: 'اردو', bn: 'বাংলা', mr: 'मराठी',
+  ta: 'தமிழ்', te: 'తెలుగు',
+}
+
+const QUALITY_LABEL: Record<Lang['quality'], string> = { 'very good': 'Very good accuracy', good: 'Good accuracy', usable: 'Usable accuracy' }
+
 export const LANGUAGE_INDEX: Page = {
   path: '/transcribe/',
   title: 'Transcription by language | Hushscribe',
@@ -301,7 +311,12 @@ export const LANGUAGE_INDEX: Page = {
   h1: 'Transcribe in your language',
   lede: 'Hushscribe uses Whisper, which understands about 100 languages. These are the ones you can pick in the app; it can also detect the language for you.',
   cta: 'Open Hushscribe',
-  body: `<ul class="langs">${LANGS.map((l) => `<li><a href="/transcribe/${l.slug}/">${l.name}</a></li>`).join('')}</ul>`,
+  body: `<section class="lang-section"><ul class="langs">${LANGS.map(
+    (l) =>
+      `<li><a href="/transcribe/${l.slug}/"><b>${l.name}<i class="q q-${l.quality.replace(' ', '-')}" title="${QUALITY_LABEL[l.quality]}"></i></b><span lang="${l.code}" dir="auto">${NATIVE[l.code] ?? l.name}</span></a></li>`,
+  ).join(
+    '',
+  )}<li><a class="lang-auto" href="${APP_PATH}"><b>${icon('sparkles', 15)} Auto-detect</b><span>Any of Whisper’s ~100 languages</span></a></li></ul><p class="lang-legend"><span><i class="q q-very-good"></i>Very good</span><span><i class="q q-good"></i>Good</span><span><i class="q q-usable"></i>Usable, use the Best model</span></p></section>`,
 }
 
 export const NOT_FOUND: Page = {

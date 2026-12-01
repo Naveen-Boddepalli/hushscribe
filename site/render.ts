@@ -91,9 +91,10 @@ ${p.path === '/404.html' ? '<meta name="robots" content="noindex">' : `<link rel
 ${p.path === '/' ? `<script type="application/ld+json">${appSchema(site)}</script>` : ''}
 </head>
 <body>
+<div class="bg" aria-hidden="true"><div class="bg-silk"><i></i><i></i><i></i><i></i><i></i></div></div>
 <header class="top"><div class="wrap"><a class="brand" href="/">${logo()}<span>Hushscribe</span></a><nav><a href="/transcribe/">Languages</a><a href="/privacy/">Privacy</a><a class="cta small" href="${APP_PATH}">Open app</a></nav></div></header>
 <div class="hero-bg">
-<div class="aurora" aria-hidden="true"><div class="grid-lines"></div></div>
+<div class="grid-lines" aria-hidden="true"></div>
 <div class="wrap">
 <section class="hero">
 <span class="eyebrow">${icon('sparkles', 15)} ${landing ? 'Whisper AI, running on your device' : 'Free · Private · No upload'}</span>

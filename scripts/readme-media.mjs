@@ -195,6 +195,7 @@ try {
   if (await fresh.isEnabled().catch(() => false)) await fresh.click()
   await page.locator('.dropzone:not(.disabled)').waitFor({ timeout: 60_000 })
   await mkdir(out, { recursive: true })
+  await page.waitForTimeout(1200)
   await page.screenshot({ path: join(out, 'start.png') })
   log('start screen')
 
@@ -203,18 +204,25 @@ try {
   if (await page.locator('.status.error').count()) throw new Error(await page.locator('.status.error').innerText())
   log('transcribed')
 
-  // The panel starts collapsed until speakers exist.
-  await page.locator('.speakers-panel').evaluate((d) => (d.open = true))
+  const tab = (name) => page.getByRole('tab', { name }).click()
+  await tab('Speakers')
   await page.getByRole('button', { name: 'Find speakers' }).click()
-  await page.locator('.speakers-panel summary', { hasText: 'found' }).waitFor({ timeout: 10 * 60_000 })
+  await page.locator('.speakers-panel', { hasText: /Found \d+ speaker/ }).waitFor({ timeout: 10 * 60_000 })
   const names = page.locator('.spk-list input')
   await names.nth(0).fill('Maya')
   if ((await names.count()) > 1) await names.nth(1).fill('Daniel')
   log(`speakers: ${await names.count()}`)
 
-  await page.getByRole('button', { name: 'Bold creator', exact: true }).click()
+  await tab('Captions')
+  await page.locator('.preset button', { hasText: 'Bold creator' }).click()
   await page.getByLabel('Colour by speaker').check()
   await page.getByLabel('Speaker names').check()
+  // Reopen the project so the "Transcript ready" card gives way to the inspector under the player.
+  await page.waitForTimeout(1000)
+  await page.reload()
+  await page.locator('.p-open').first().click()
+  await page.locator('.seg [contenteditable]').first().waitFor()
+  await page.locator('.captions-panel').waitFor()
 
   // Park the player on Daniel's second answer so a coloured, named caption shows.
   const at = await page.evaluate(
@@ -247,9 +255,16 @@ try {
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.waitForTimeout(500)
   await page.screenshot({ path: join(out, 'app-dark.png') })
-  await page.locator('.player').screenshot({ path: join(out, 'captions-stage.png') })
+  await page.locator('.stage-wrap').screenshot({ path: join(out, 'captions-stage.png') })
+  // The panels are taller than their scrolling column; give them room so the shot isn't cropped.
+  await page.setViewportSize({ width: 1440, height: 2400 })
+  await page.waitForTimeout(300)
   await page.locator('.captions-panel').screenshot({ path: join(out, 'captions-panel.png') })
+  await tab('Speakers')
+  await page.waitForTimeout(300)
   await page.locator('.speakers-panel').screenshot({ path: join(out, 'speakers-panel.png') })
+  await tab('Captions')
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ colorScheme: 'light' })
   log('editor screenshots')
 
@@ -315,9 +330,12 @@ try {
 
   // ── 6. Landing page ─────────────────────────────────────────────────────
   await page.setViewportSize({ width: 1280, height: 800 })
+  // The hero fades in; let it settle before each shot.
   await page.goto(`${BASE}/`)
+  await page.waitForTimeout(2500)
   await page.screenshot({ path: join(out, 'landing-light.png') })
   await page.emulateMedia({ colorScheme: 'dark' })
+  await page.waitForTimeout(500)
   await page.screenshot({ path: join(out, 'landing-dark.png') })
   log(`done: ${out}`)
 } finally {

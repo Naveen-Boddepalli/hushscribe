@@ -26,3 +26,4 @@ test-media
 
 # Browser profile for the offline test (holds downloaded models)
 e2e/.profile
+e2e/.profile-*
