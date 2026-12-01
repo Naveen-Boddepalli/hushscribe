@@ -1,3 +1,5 @@
+import type { CaptionSettings } from './captionStyle'
+
 /** One word with times in seconds. `text` keeps Whisper's leading space, if any. */
 export interface Word {
   text: string
@@ -60,4 +62,6 @@ export interface Project {
   peaks?: Uint8Array
   /** Per-project subtitle rules; DEFAULT_RULES when unset. */
   rules?: SubtitleRules
+  /** Burned-in caption look and output frame; defaults when unset. */
+  captions?: CaptionSettings
 }
