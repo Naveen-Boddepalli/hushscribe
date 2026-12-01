@@ -59,10 +59,19 @@ await page.evaluate(async () => {
   for (const k of await caches.keys()) if (k.startsWith('hushscribe-shell-')) await caches.delete(k)
 })
 
-/** "4:39 of audio in 0:24 (11.4× real time) · Fast (Whisper base) on WebGPU · …" → parts. */
-function parseStats(line) {
-  const m = line.match(/\(([\d.]+)× real time\) · (.+?) on (WebGPU|WASM)/)
-  return m ? { speed: Number(m[1]), model: m[2], device: m[3] } : { speed: null, model: '', device: '' }
+/**
+ * The finished-job card → parts. It shows "11.4×" over "real time" in a stat tile and
+ * "Fast (Whisper base) on WebGPU · …" below; older builds put it all on one line:
+ * "4:39 of audio in 0:24 (11.4× real time) · Fast (Whisper base) on WebGPU".
+ */
+function parseStats(text) {
+  const speed = text.match(/([\d.]+)×\)?\s*real time/)
+  // The "<model> on <device>" part, wherever it sits among the " · "-separated pieces.
+  const part = text
+    .split(/\n| · /)
+    .map((p) => p.trim().match(/^(.+) on (WebGPU|WASM)$/))
+    .find(Boolean)
+  return { speed: speed ? Number(speed[1]) : null, model: part?.[1] ?? '', device: part?.[2] ?? '' }
 }
 
 const results = []
@@ -90,7 +99,7 @@ try {
         continue
       }
       const text = (await page.locator('.seg [contenteditable]').allTextContents()).join(' ')
-      const stats = parseStats(await page.locator('.status.ok .small').innerText().catch(() => ''))
+      const stats = parseStats(await page.locator('.status.ok').innerText().catch(() => ''))
       const score = wordErrorRate(clip.reference, text)
       results.push({ tier, clip: clip.name, ...stats, ...score, text })
       console.log(`${tier} · ${clip.name}: WER ${(score.wer * 100).toFixed(1)}% · ${stats.speed ?? '?'}× on ${stats.device || '?'}`)

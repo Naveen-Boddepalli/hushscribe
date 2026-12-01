@@ -53,9 +53,10 @@ function togglePlay() {
 
 /** Swap screens with a cross-fade where the browser supports view transitions. */
 function withTransition(update: () => void) {
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } }
   if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
-  doc.startViewTransition(() => flushSync(update))
+  // A newer transition skips this one and rejects `ready`; the update still runs, so that's fine.
+  doc.startViewTransition(() => flushSync(update)).ready.catch(() => {})
 }
 
 export default function App() {
