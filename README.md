@@ -9,6 +9,10 @@
 Drop in audio or video and get an editable transcript, subtitle files, or an MP4 with styled captions burned in.<br />
 The speech model runs on your own GPU, inside the browser tab. Nothing is uploaded.
 
+### [**Open Hushscribe →**](https://hushscribe.netlify.app/app/)
+
+<sub>Free, no sign-up. Works in Chrome, Edge, Safari and Firefox.</sub>
+
 ![No upload](https://img.shields.io/badge/uploads-none-2e9e6a?style=flat-square)
 ![No account](https://img.shields.io/badge/account-not%20needed-2e9e6a?style=flat-square)
 ![Works offline](https://img.shields.io/badge/offline-after%20first%20visit-3a5bd9?style=flat-square)
@@ -184,7 +188,7 @@ If your browser can't encode MP4 video, the app tells you and offers the ASS sub
 
 ## Run it yourself
 
-Hushscribe is a static web app, so you can run your own copy. You need [Node 24](https://nodejs.org/):
+The easiest way to use Hushscribe is at **[hushscribe.netlify.app](https://hushscribe.netlify.app/app/)**. It's a static web app, so you can also run your own copy. You need [Node 24](https://nodejs.org/):
 
 ```bash
 git clone https://github.com/Naveen-Boddepalli/hushscribe.git
