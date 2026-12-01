@@ -265,6 +265,31 @@ Always show the download size before fetching, and allow cancelling.
 
 **Translation test:** a 15 s French clip. Whisper base gets the gist but flips meaning in places ("it's no longer private"); Whisper small is accurate ("Your recordings never leave your device, it is more private").
 
+### M5 Polish + launch progress (started 2026-12-01)
+
+- [x] **Static site** built by a Vite plugin (`site/`): landing page at `/`, the five search pages from §9, a page for each of 23 languages (with honest quality notes, e.g. Hindi needs Best), privacy, 404, `sitemap.xml` and `robots.txt`. Plain HTML and CSS, no scripts and no web fonts, so pages load instantly and crawlers read everything. Canonical links and share tags use Netlify's `URL`. **The app moved to `/app/`**
+- [x] **PWA:** PNG icons (192, 512, maskable, Apple touch) and a 1200×630 share image, rendered from the logo by `npm run images`. The service worker is generated per build with the exact file list (~29 MB, mostly the ONNX Runtime WASM). It stores the whole app on the first visit and reuses unchanged files from the previous release. New releases install in the background and the app shows "A new version is ready · Reload" instead of swapping code mid-transcription
+- [x] **Error boundary:** a crash shows Reload / Try to continue instead of a blank page
+- [x] **Privacy check (§7), automated:** `npm run test:e2e` builds and serves the app, then runs these steps in Chrome:
+  - transcribes a clip online, so the models get cached
+  - stops the server, turns the network off and reloads
+  - transcribes again, failing unless every request is answered by the service worker
+  
+  Passes: the offline run makes 12 requests and all of them come from the device. A deliberate leak, a fetch to Hugging Face from both the page and a worker, makes it fail, so the check is real
+- [x] **Launch kit** in `launch/`:
+  - a draft post for each site in §9
+  - the Wi-Fi-off hook video shot list
+  - a pre-launch checklist
+  
+  The posts don't say "open source": the repo is private with no licence (open question 1)
+- [ ] Not yet, needs you:
+  - create the Netlify site and pick the domain
+  - decide on open source
+  - test on a Windows laptop and an Android phone
+  - record the hook video
+  - submit the sitemap in Search Console
+  - post
+
 ### Measurements so far
 
 Device 1: Mac (16 GB, Chrome-based, WebGPU with shader-f16). Clip: 4:39 of clean synthetic English speech (macOS `say`), with Silero VAD chunking, measured 2026-11-30. Speed counts transcription only, after the model has loaded. The browser pane was hidden during the runs, so these may be throttled lower bounds.

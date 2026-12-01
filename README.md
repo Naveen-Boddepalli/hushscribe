@@ -8,11 +8,15 @@ See [plan.md](plan.md) for the product plan, milestones and current measurements
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests (export, VAD chunking, words, edits, subtitle rules, find)
+npm run dev        # site at http://localhost:5173, app at /app/
+npm test           # unit tests (export, VAD chunking, words, edits, subtitle rules, captions, speakers)
 npm run build      # production build in dist/
 npx vite preview   # serve the build (registers the offline service worker)
+npm run test:e2e   # offline + privacy test in Google Chrome (downloads a ~200 MB model once)
+npm run images     # re-render the PNG icons and share image from the logo
 ```
+
+The landing, search and language pages are plain HTML generated at build time from `site/content.ts` (see `site/plugin.ts`). The app itself is at `/app/`. Launch drafts live in `launch/`.
 
 Chrome or Edge on desktop gives the fast WebGPU path. Other browsers fall back to WASM on the CPU.
 
@@ -38,7 +42,8 @@ Chrome or Edge on desktop gives the fast WebGPU path. Other browsers fall back t
 - `src/lib/fonts.ts`: open-licence caption fonts (SIL OFL 1.1, via Fontsource), bundled so captions work offline
 - `src/workers/diarize.worker.ts` + `src/lib/diarize.ts`: speaker labels. A segmentation model finds up to 3 voices per 10 s window, a voice-print model describes each, and clustering links them across the file (two voices heard together are never merged). Each word gets the speaker most active while it was spoken; lines are split where the speaker changes
 - Translation: Whisper's built-in `translate` task turns any supported language into English (Whisper small is used, since large-v3-turbo can't translate)
-- `public/sw.js`: offline app shell; models are cached by Transformers.js
+- `site/sw.template.js`: the offline service worker, generated per build with the full file list; models are cached by Transformers.js
+- `e2e/offline.mjs`: transcribes, then stops the server and the network and transcribes again, asserting every request is served on the device
 
 The page is served cross-origin isolated (COOP/COEP) so multithreaded WASM works. Any third-party asset must send CORS or CORP headers.
 
