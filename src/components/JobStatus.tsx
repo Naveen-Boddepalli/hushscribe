@@ -72,7 +72,7 @@ export function JobStatus({ job, project }: { job: Job; project: Project }) {
                 </div>
                 <div className="stat">
                   <b>{formatClock(job.elapsed)}</b>
-                  <span>to transcribe</span>
+                  <span>taken</span>
                 </div>
                 <div className="stat">
                   <b>{(job.audioSeconds / job.elapsed).toFixed(1)}×</b>

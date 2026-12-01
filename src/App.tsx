@@ -179,7 +179,10 @@ export default function App() {
       complete: false,
     }
     await saveProject(p)
-    withTransition(() => setProject(p))
+    withTransition(() => {
+      setProject(p)
+      setCurrentTime(0)
+    })
     refreshList()
     void runJob(p)
   }
