@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chunkBySpeech, speechRegions, VAD_WINDOW } from './vad'
+import { audibleCoverage, chunkBySpeech, speechRegions, VAD_WINDOW } from './vad'
 
 const SR = 16000
 /** Probabilities for `seconds` of audio, speech where `isSpeech(t)` holds. */
@@ -55,5 +55,29 @@ describe('chunkBySpeech', () => {
     expect(secs(c[0].end)).toBeCloseTo(20, 0)
     for (const ch of c) expect(ch.end - ch.start).toBeLessThanOrEqual(28 * SR)
     expect(c.at(-1)!.end).toBe(60 * SR)
+  })
+})
+
+describe('audibleCoverage', () => {
+  const sound = (seconds: number) => Float32Array.from({ length: seconds * SR }, (_, i) => 0.3 * Math.sin(i / 5))
+  const at = (s: number, e: number) => ({ start: s * SR, end: e * SR, silent: false })
+
+  it('measures the share of audible audio inside the chunks', () => {
+    const audio = sound(30)
+    const { audibleSeconds, coverage } = audibleCoverage(audio, [at(0, 1.5)], { sampleRate: SR })
+    expect(audibleSeconds).toBeCloseTo(30, 0)
+    expect(coverage).toBeCloseTo(0.05, 2)
+  })
+
+  it('ignores silence outside the chunks', () => {
+    const audio = sound(30)
+    audio.fill(0, 10 * SR) // only the first 10 s make a sound
+    const { audibleSeconds, coverage } = audibleCoverage(audio, [at(0, 4), at(5, 10)], { sampleRate: SR })
+    expect(audibleSeconds).toBeCloseTo(10, 0)
+    expect(coverage).toBeCloseTo(0.9, 2)
+  })
+
+  it('counts an all-silent file as fully covered', () => {
+    expect(audibleCoverage(new Float32Array(10 * SR), [], { sampleRate: SR })).toEqual({ audibleSeconds: 0, coverage: 1 })
   })
 })

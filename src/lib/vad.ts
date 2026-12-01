@@ -1,4 +1,4 @@
-import type { Chunk } from './chunk'
+import { frameRms, type Chunk } from './chunk'
 
 /** Silero VAD v5 at 16 kHz scores 512-sample (32 ms) windows. */
 export const VAD_WINDOW = 512
@@ -119,4 +119,33 @@ function quietestWindow(probs: ArrayLike<number>, from: number, to: number): num
     }
   }
   return Math.max(from, Math.min(to, best * VAD_WINDOW + VAD_WINDOW / 2))
+}
+
+export interface CoverageOptions {
+  sampleRate: number
+  frameSeconds?: number
+  /** RMS below this counts as silence (same level as the energy splitter). */
+  silenceRms?: number
+}
+
+/**
+ * How much of the file's audible audio `chunks` cover. Silero is trained to
+ * ignore music, so singing (and speech under a loud music bed) scores as
+ * non-speech: a song comes back as a second or two of "speech" and the rest is
+ * never transcribed. A low share means the VAD missed most of what's there.
+ */
+export function audibleCoverage(audio: Float32Array, chunks: Chunk[], opts: CoverageOptions) {
+  const { sampleRate, frameSeconds = 0.02, silenceRms = 0.005 } = opts
+  const frame = Math.max(1, Math.round(frameSeconds * sampleRate))
+  let audible = 0
+  let covered = 0
+  let c = 0
+  for (let f = 0; f < audio.length; f += frame) {
+    if (frameRms(audio, f, Math.min(audio.length, f + frame)) < silenceRms) continue
+    audible++
+    const mid = f + frame / 2
+    while (c < chunks.length && chunks[c].end <= mid) c++
+    if (c < chunks.length && chunks[c].start <= mid) covered++
+  }
+  return { audibleSeconds: (audible * frame) / sampleRate, coverage: audible ? covered / audible : 1 }
 }

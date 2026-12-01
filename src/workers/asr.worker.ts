@@ -6,7 +6,7 @@ import { dropRepeats, type RawChunk } from '../lib/segments'
 import { groupWords, wordsFromChunks } from '../lib/words'
 import type { ModelChoice } from '../lib/models'
 import { chunkAudio, type Chunk } from '../lib/chunk'
-import { chunkBySpeech } from '../lib/vad'
+import { audibleCoverage, chunkBySpeech } from '../lib/vad'
 import { speechProbabilities } from './vad'
 import { parseVocabulary, promptText, promptTokens } from '../lib/vocabulary'
 import type { ChunkMethod, FromWorker, ToWorker } from './protocol'
@@ -58,7 +58,15 @@ async function load(model: ModelChoice) {
   post({ type: 'ready', device: model.device, loadMs: performance.now() - t0 })
 }
 
-/** Find speech with Silero VAD; fall back to the energy splitter if it fails. */
+/** Below this share of audible audio covered by Silero, treat the file as music. */
+const MIN_SPEECH_COVERAGE = 0.3
+/** Too little sound to judge (a short clip, mostly silence): trust Silero. */
+const MIN_AUDIBLE_SECONDS = 5
+
+/**
+ * Find speech with Silero VAD; fall back to the energy splitter if it fails
+ * or misses most of the audible audio.
+ */
 async function planChunks(jobId: number, audio: Float32Array): Promise<Chunk[] | null> {
   const t0 = performance.now()
   let chunks: Chunk[]
@@ -71,6 +79,14 @@ async function planChunks(jobId: number, audio: Float32Array): Promise<Chunk[] |
     )
     if (!probs) return null
     chunks = chunkBySpeech(probs, audio.length, { sampleRate: SAMPLE_RATE })
+    // Music or singing: Silero hears little speech in a lot of sound, so send
+    // everything audible instead of dropping most of the file.
+    const { audibleSeconds, coverage } = audibleCoverage(audio, chunks, { sampleRate: SAMPLE_RATE })
+    if (audibleSeconds >= MIN_AUDIBLE_SECONDS && coverage < MIN_SPEECH_COVERAGE) {
+      console.info(`Silero found speech in ${Math.round(coverage * 100)}% of ${audibleSeconds.toFixed(1)} s of sound (music?), using energy-based chunking`)
+      method = 'energy'
+      chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE }).filter((c) => !c.silent)
+    }
   } catch (err) {
     console.warn('Silero VAD unavailable, using energy-based chunking', err)
     method = 'energy'
