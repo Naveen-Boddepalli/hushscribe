@@ -1,0 +1,52 @@
+import type { Plugin } from 'vite'
+import { LANDING, LANGS, LANGUAGE_INDEX, NOT_FOUND, PRIVACY, SEO_PAGES, languagePage, type Page } from './content.ts'
+import { renderPage, renderRobots, renderSitemap } from './render.ts'
+
+/** Netlify sets URL at build time; fall back to the default site address. */
+export const siteUrl = () => (process.env.URL ?? process.env.SITE_URL ?? 'https://hushscribe.netlify.app').replace(/\/$/, '')
+
+export function allPages(): Page[] {
+  return [LANDING, ...SEO_PAGES, LANGUAGE_INDEX, ...LANGS.map(languagePage), PRIVACY, NOT_FOUND]
+}
+
+/** '/mp4-to-srt/' → 'mp4-to-srt/index.html'. */
+const fileFor = (path: string) => (path.endsWith('.html') ? path.slice(1) : `${path.slice(1)}index.html`)
+
+/**
+ * Builds the static marketing pages (landing, search pages, one per
+ * language, privacy, 404) plus sitemap.xml and robots.txt as plain HTML, so
+ * they load instantly and search engines can read them. The app lives at /app/.
+ */
+export function sitePages(): Plugin {
+  return {
+    name: 'hushscribe-site-pages',
+    configureServer(server) {
+      // Serve the pages in dev too.
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '/').split('?')[0]
+        const site = `http://${req.headers.host}`
+        const page = allPages().find((p) => p.path === url || p.path === `${url}/`)
+        if (page && page !== NOT_FOUND) {
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          res.end(renderPage(page, site))
+        } else if (url === '/sitemap.xml') {
+          res.setHeader('Content-Type', 'application/xml')
+          res.end(renderSitemap(allPages().filter((p) => p !== NOT_FOUND).map((p) => p.path), site))
+        } else next()
+      })
+    },
+    transformIndexHtml: {
+      // Added after Vite's own asset handling, which would try to resolve the URL as a file.
+      order: 'post',
+      handler: () => [{ tag: 'link', attrs: { rel: 'canonical', href: `${siteUrl()}/app/` }, injectTo: 'head' }],
+    },
+    generateBundle() {
+      const site = siteUrl()
+      const pages = allPages()
+      for (const p of pages) this.emitFile({ type: 'asset', fileName: fileFor(p.path), source: renderPage(p, site) })
+      const indexed = pages.filter((p) => p !== NOT_FOUND).map((p) => p.path)
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: renderSitemap([...indexed, '/app/'], site) })
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: renderRobots(site) })
+    },
+  }
+}
