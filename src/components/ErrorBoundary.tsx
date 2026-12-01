@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 interface State {
@@ -21,6 +22,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     if (!error) return this.props.children
     return (
       <div className="crash" role="alert">
+        <span className="crash-icon">
+          <TriangleAlert />
+        </span>
         <h1>Something went wrong</h1>
         <p>Your saved transcripts are still on this device. Reloading usually fixes this.</p>
         <pre>{error.message}</pre>

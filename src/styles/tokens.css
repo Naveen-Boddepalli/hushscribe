@@ -1,0 +1,134 @@
+/*
+ * Design tokens: "Midnight Studio". Dark is the default; light is set with
+ * data-theme="light" on <html> (see lib/theme.ts). Component CSS uses only
+ * these variables, so both themes stay in step.
+ */
+:root {
+  /* Surfaces, from the page back to raised panels */
+  --bg: #09090e;
+  --bg-2: #0d0d14;
+  --surface: #13131b;
+  --surface-2: #1a1a24;
+  --surface-3: #23232f;
+  --border: rgb(255 255 255 / 0.07);
+  --border-strong: rgb(255 255 255 / 0.13);
+  --highlight: rgb(255 255 255 / 0.05); /* the inner top edge on raised panels */
+
+  /* Text */
+  --text: #ececf3;
+  --text-2: #a3a3b5;
+  --text-3: #6c6c80;
+
+  /* Accent: indigo to violet */
+  --accent: #7b82ff;
+  --accent-2: #a76dff;
+  --accent-ink: #ffffff;
+  --accent-text: #a5aaff;
+  --accent-soft: rgb(123 130 255 / 0.13);
+  --accent-glow: rgb(123 130 255 / 0.35);
+  --grad: linear-gradient(135deg, #6c7bff 0%, #a76dff 100%);
+  --grad-soft: linear-gradient(135deg, rgb(108 123 255 / 0.18), rgb(167 109 255 / 0.18));
+
+  /* Status */
+  --ok: #3ddc97;
+  --ok-soft: rgb(61 220 151 / 0.12);
+  --warn: #f6b445;
+  --warn-soft: rgb(246 180 69 / 0.13);
+  --err: #ff7a7a;
+  --err-soft: rgb(255 122 122 / 0.12);
+
+  /* Waveform */
+  --wave: #3b3b52;
+  --wave-2: #5d5f8f;
+
+  /* Elevation */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 8px 24px -6px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
+  --shadow-3: 0 24px 60px -12px rgb(0 0 0 / 0.7), 0 6px 18px rgb(0 0 0 / 0.35);
+  --glass: rgb(19 19 27 / 0.72);
+
+  /* Shape and space (4px grid) */
+  --r-sm: 6px;
+  --r: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* Type */
+  --sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --fs-xs: 11.5px;
+  --fs-sm: 13px;
+  --fs: 14.5px;
+  --fs-md: 16px;
+  --fs-lg: 19px;
+  --fs-xl: 26px;
+  --fs-hero: clamp(30px, 4.2vw, 44px);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --t-fast: 120ms;
+  --t: 200ms;
+  --t-slow: 320ms;
+
+  /* Legacy names still read by canvas code */
+  --panel: var(--surface);
+  --muted: var(--text-2);
+
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg: #f6f6fa;
+  --bg-2: #efeff6;
+  --surface: #ffffff;
+  --surface-2: #f4f4f9;
+  --surface-3: #e9e9f2;
+  --border: rgb(20 20 50 / 0.09);
+  --border-strong: rgb(20 20 50 / 0.16);
+  --highlight: rgb(255 255 255 / 0.9);
+
+  --text: #14141d;
+  --text-2: #565669;
+  --text-3: #8a8a9c;
+
+  --accent: #5a5ef0;
+  --accent-2: #8a4ff0;
+  --accent-text: #4b4fe0;
+  --accent-soft: rgb(90 94 240 / 0.1);
+  --accent-glow: rgb(90 94 240 / 0.28);
+  --grad: linear-gradient(135deg, #5a62f5 0%, #8d4ff2 100%);
+  --grad-soft: linear-gradient(135deg, rgb(90 98 245 / 0.1), rgb(141 79 242 / 0.1));
+
+  --ok: #0c9461;
+  --ok-soft: rgb(12 148 97 / 0.1);
+  --warn: #b25d00;
+  --warn-soft: rgb(220 130 0 / 0.12);
+  --err: #d42c2c;
+  --err-soft: rgb(212 44 44 / 0.09);
+
+  --wave: #c5c6da;
+  --wave-2: #9a9ccc;
+
+  --shadow-1: 0 1px 2px rgb(20 20 50 / 0.08);
+  --shadow-2: 0 8px 24px -8px rgb(20 20 50 / 0.18), 0 2px 6px rgb(20 20 50 / 0.06);
+  --shadow-3: 0 24px 60px -16px rgb(20 20 50 / 0.28), 0 6px 18px rgb(20 20 50 / 0.08);
+  --glass: rgb(255 255 255 / 0.78);
+
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t: 0ms;
+    --t-slow: 0ms;
+  }
+}

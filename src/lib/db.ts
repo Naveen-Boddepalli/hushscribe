@@ -35,12 +35,12 @@ export const saveProject = (p: Project) => run('readwrite', (s) => s.put(p)).the
 export const getProject = (id: string) => run<Project | undefined>('readonly', (s) => s.get(id))
 export const deleteProject = (id: string) => run('readwrite', (s) => s.delete(id)).then(() => undefined)
 
-export type ProjectSummary = Pick<Project, 'id' | 'name' | 'updatedAt' | 'duration' | 'complete'>
+export type ProjectSummary = Pick<Project, 'id' | 'name' | 'updatedAt' | 'duration' | 'complete' | 'mediaType'>
 
 export async function listProjects(): Promise<ProjectSummary[]> {
   const all = await run<Project[]>('readonly', (s) => s.getAll())
   return all
-    .map(({ id, name, updatedAt, duration, complete }) => ({ id, name, updatedAt, duration, complete }))
+    .map(({ id, name, updatedAt, duration, complete, mediaType }) => ({ id, name, updatedAt, duration, complete, mediaType }))
     .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 

@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { onUpdateReady } from '../lib/offline'
 
@@ -9,11 +10,14 @@ export function UpdateBanner() {
   if (!apply || dismissed) return null
   return (
     <div className="update-banner" role="status">
+      <Sparkles />
       <span>A new version of Hushscribe is ready.</span>
-      <button className="primary" onClick={apply}>
+      <button className="primary sm" onClick={apply}>
         Reload
       </button>
-      <button onClick={() => setDismissed(true)}>Later</button>
+      <button className="ghost sm" onClick={() => setDismissed(true)}>
+        Later
+      </button>
     </div>
   )
 }

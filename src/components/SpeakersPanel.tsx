@@ -1,3 +1,4 @@
+import { Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { speakerColor } from '../lib/speakers'
 import type { Speaker } from '../lib/types'
@@ -51,10 +52,8 @@ export function SpeakersPanel({ speakers, counts, job, disabled, onFind, onCance
   const [count, setCount] = useState(0)
   const busy = working(job)
   return (
-    <details className="speakers-panel" open={speakers.length > 0 || busy || undefined}>
-      <summary>
-        Speakers <span className="muted">· {speakers.length ? `${speakers.length} found` : 'not identified yet'}</span>
-      </summary>
+    <section className="panel speakers-panel">
+      {speakers.length === 0 && !busy && <p className="muted">Label who said what. Runs on this device in a few seconds.</p>}
       <div className="spk-find">
         <label className="small">
           How many?
@@ -68,24 +67,33 @@ export function SpeakersPanel({ speakers, counts, job, disabled, onFind, onCance
           </select>
         </label>
         {busy ? (
-          <button onClick={onCancel}>Cancel</button>
+          <button onClick={onCancel}>
+            <span className="spinner" /> Cancel
+          </button>
         ) : (
-          <button onClick={() => onFind(count || undefined)} disabled={disabled}>
-            {speakers.length ? 'Find again' : 'Find speakers'}
+          <button className={speakers.length ? undefined : 'primary'} onClick={() => onFind(count || undefined)} disabled={disabled}>
+            <Users /> {speakers.length ? 'Find again' : 'Find speakers'}
           </button>
         )}
         {speakers.length > 0 && !busy && (
-          <button className="link" onClick={onClear} title="Remove speaker labels from every line">
-            Clear
+          <button className="ghost" onClick={onClear} title="Remove speaker labels from every line">
+            <X /> Clear
           </button>
         )}
       </div>
       {job.phase !== 'idle' && <p className={`small ${job.phase === 'error' ? 'error-text' : 'muted'}`}>{status(job)}</p>}
+      {busy && (
+        <div className="spk-progress">
+          <i style={{ width: `${Math.round(fraction(job) * 100)}%` }} />
+        </div>
+      )}
       {speakers.length > 0 && (
         <ul className="spk-list">
           {speakers.map((sp) => (
             <li key={sp.id}>
-              <span className="spk-dot" style={{ background: speakerColor(speakers, sp.id) }} />
+              <span className="spk-avatar" style={{ background: speakerColor(speakers, sp.id) }} aria-hidden>
+                {initials(sp.name)}
+              </span>
               <input value={sp.name} onChange={(e) => onRename(sp.id, e.target.value)} aria-label={`Name for ${sp.name}`} maxLength={40} />
               <span className="muted small">{counts.get(sp.id) ?? 0} lines</span>
               {speakers.length > 1 && (
@@ -109,7 +117,7 @@ export function SpeakersPanel({ speakers, counts, job, disabled, onFind, onCance
           ))}
         </ul>
       )}
-      <p className="muted small hint">
+      <p className="hint">
         Runs on this device. Pick the number of speakers if detection gets it wrong; fix single lines from the transcript. Models: pyannote
         segmentation 3.0 (MIT) and WeSpeaker ResNet34 (
         <a href="https://github.com/wenet-e2e/wespeaker" target="_blank" rel="noreferrer">
@@ -117,6 +125,29 @@ export function SpeakersPanel({ speakers, counts, job, disabled, onFind, onCance
         </a>
         , CC BY 4.0).
       </p>
-    </details>
+    </section>
   )
 }
+
+/** Rough overall progress across the speaker-finding steps. */
+function fraction(j: SpeakerJob): number {
+  switch (j.phase) {
+    case 'download':
+      return j.total ? (j.loaded / j.total) * 0.3 : 0.1
+    case 'segment':
+      return 0.3 + j.fraction * 0.35
+    case 'embed':
+      return 0.65 + j.fraction * 0.35
+    default:
+      return 0.05
+  }
+}
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (/^\d+$/.test(w) ? w : w[0]))
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || '?'

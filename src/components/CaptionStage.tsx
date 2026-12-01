@@ -1,4 +1,6 @@
+import { Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Range } from '../ui/Range'
 import { type CaptionSettings } from '../lib/captionStyle'
 import { drawCaption, type Rect } from '../lib/captions'
 import { buildCues, cueAt, type Cue } from '../lib/cues'
@@ -18,6 +20,8 @@ interface Props {
   onTime: (t: number) => void
   onMove: (x: number, y: number) => void
 }
+
+const RATES = [1, 1.25, 1.5, 2, 0.75]
 
 type VideoWithFrames = HTMLVideoElement & {
   requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number
@@ -48,6 +52,7 @@ export function CaptionStage({ mediaRef, src, segments, speakers, knownDuration,
   const [dims, setDims] = useState({ w: 16, h: 9 })
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
+  const [rate, setRate] = useState(1)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [fontTick, setFontTick] = useState(0)
@@ -236,14 +241,13 @@ export function CaptionStage({ mediaRef, src, segments, speakers, knownDuration,
         />
       </div>
       <div className="stage-controls">
-        <button onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} title="Play / pause">
-          {playing ? '❚❚' : '▶'}
+        <button className="primary play" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} title="Play / pause (click the video too)">
+          {playing ? <Pause /> : <Play />}
         </button>
-        <span className="small mono">
+        <span className="stage-time">
           {formatClock(time)} / {formatClock(duration)}
         </span>
-        <input
-          type="range"
+        <Range
           className="stage-seek"
           min={0}
           max={duration || 0}
@@ -256,8 +260,19 @@ export function CaptionStage({ mediaRef, src, segments, speakers, knownDuration,
             setTime(Number(e.target.value))
           }}
         />
-        <button onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Unmute' : 'Mute'} title={muted ? 'Unmute' : 'Mute'}>
-          {muted ? '🔇' : '🔊'}
+        <button
+          className="ghost sm speed"
+          data-tip="Playback speed"
+          onClick={() => {
+            const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length]
+            setRate(next)
+            if (mediaRef.current) mediaRef.current.playbackRate = next
+          }}
+        >
+          {rate}×
+        </button>
+        <button className="ghost icon sm" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Unmute' : 'Mute'} data-tip={muted ? 'Unmute' : 'Mute'}>
+          {muted ? <VolumeX /> : <Volume2 />}
         </button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { ArrowDown, CircleCheck, TriangleAlert, Wand2 } from 'lucide-react'
 import { DEFAULT_RULES, type SubtitleRules } from '../lib/types'
 
 interface Props {
@@ -20,13 +21,11 @@ const FIELDS: { key: keyof SubtitleRules; label: string; min: number; max: numbe
 /** Subtitle readability rules, with a count of lines that break them. */
 export function RulesPanel({ rules, issueCount, disabled, onChange, onFix, onNext }: Props) {
   return (
-    <details className="rules">
-      <summary>
-        Subtitle rules{' '}
-        <span className={issueCount ? 'warn-text' : 'muted'}>
-          · {issueCount ? `${issueCount} line${issueCount === 1 ? '' : 's'} to check` : 'all lines OK'}
-        </span>
-      </summary>
+    <section className="panel rules">
+      <div className={`rules-status ${issueCount ? 'warn' : 'ok'}`}>
+        {issueCount ? <TriangleAlert /> : <CircleCheck />}
+        {issueCount ? `${issueCount} line${issueCount === 1 ? '' : 's'} to check` : 'All lines are easy to read'}
+      </div>
       <div className="rules-grid">
         {FIELDS.map((f) => (
           <label key={f.key} className="small">
@@ -46,17 +45,17 @@ export function RulesPanel({ rules, issueCount, disabled, onChange, onFix, onNex
         ))}
       </div>
       <div className="rules-actions">
-        <button onClick={onFix} disabled={disabled || issueCount === 0} title="Split lines that are too long and give quick lines more time. Undo reverts it.">
-          Fix lines
+        <button className="primary" onClick={onFix} disabled={disabled || issueCount === 0} title="Split lines that are too long and give quick lines more time. Undo reverts it.">
+          <Wand2 /> Fix lines
         </button>
         <button onClick={onNext} disabled={issueCount === 0}>
-          Next to check
+          <ArrowDown /> Next to check
         </button>
         <button className="link" onClick={() => onChange(DEFAULT_RULES)}>
           Reset
         </button>
       </div>
-      <p className="muted small">SRT and VTT exports break lines to fit these rules.</p>
-    </details>
+      <p className="hint">SRT and VTT exports break lines to fit these rules.</p>
+    </section>
   )
 }

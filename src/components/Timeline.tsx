@@ -1,7 +1,9 @@
+import { AudioWaveform, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { moveBy, setTimes, snapPoints, snapTo } from '../lib/edit'
 import { formatClock } from '../lib/export'
 import { peakBetween } from '../lib/peaks'
+import { useResolvedTheme } from '../lib/theme'
 import type { Segment } from '../lib/types'
 
 interface Props {
@@ -51,6 +53,7 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
   const [drag, setDrag] = useState<Drag | null>(null)
   const zoomRef = useRef(zoom)
   const anchor = useRef<{ t: number; x: number } | null>(null)
+  const theme = useResolvedTheme()
 
   const total = Math.max(1, duration)
   const width = Math.ceil(total * zoom)
@@ -119,13 +122,19 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
     ctx.scale(dpr, dpr)
     const css = getComputedStyle(c)
     const wave = css.getPropertyValue('--wave').trim() || '#888'
-    const muted = css.getPropertyValue('--muted').trim() || '#888'
+    const wave2 = css.getPropertyValue('--wave-2').trim() || wave
+    const muted = css.getPropertyValue('--text-3').trim() || '#888'
     ctx.clearRect(0, 0, view.width, WAVE_H)
 
     const top = 16
     const mid = top + (WAVE_H - top) / 2
     const amp = (WAVE_H - top) / 2 - 2
-    ctx.fillStyle = wave
+    // Brighter at the centre line, fading towards the peaks.
+    const grad = ctx.createLinearGradient(0, top, 0, WAVE_H)
+    grad.addColorStop(0, wave)
+    grad.addColorStop(0.5, wave2)
+    grad.addColorStop(1, wave)
+    ctx.fillStyle = grad
     if (peaks) {
       for (let x = 0; x < view.width; x++) {
         const t0 = (view.left + x) / zoom
@@ -140,14 +149,14 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
 
     const step = TICKS.find((s) => s * zoom >= 70) ?? 3600
     ctx.fillStyle = muted
-    ctx.font = '10px system-ui, sans-serif'
+    ctx.font = '500 10px "Inter Variable", system-ui, sans-serif'
     ctx.textBaseline = 'top'
     for (let t = Math.floor(view.left / zoom / step) * step; t * zoom < view.left + view.width; t += step) {
       const x = Math.round(t * zoom - view.left) + 0.5
       ctx.fillRect(x, 0, 1, 5)
       ctx.fillText(step < 1 ? t.toFixed(1) : formatClock(t), x + 3, 2)
     }
-  }, [peaks, view, zoom, total, width])
+  }, [peaks, view, zoom, total, width, theme])
 
   const timeAt = (clientX: number) => {
     const el = scrollRef.current!
@@ -175,17 +184,19 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
   return (
     <div className="timeline">
       <div className="tl-bar">
-        <span className="muted small">Timeline</span>
-        <button onClick={() => zoomTo(zoom / 1.5)} title="Zoom out" aria-label="Zoom out">
-          −
+        <span className="tl-name">
+          <AudioWaveform /> Timeline
+        </span>
+        <button className="ghost icon sm" onClick={() => zoomTo(zoom / 1.5)} data-tip="Zoom out" aria-label="Zoom out">
+          <ZoomOut />
         </button>
-        <button onClick={() => zoomTo(zoom * 1.5)} title="Zoom in" aria-label="Zoom in">
-          +
+        <button className="ghost icon sm" onClick={() => zoomTo(zoom * 1.5)} data-tip="Zoom in" aria-label="Zoom in">
+          <ZoomIn />
         </button>
-        <button onClick={() => view.width && zoomTo(view.width / total, 0)} title="Show the whole file">
-          Fit
+        <button className="ghost sm" onClick={() => view.width && zoomTo(view.width / total, 0)} data-tip="Show the whole file">
+          <Maximize2 /> Fit
         </button>
-        <span className="muted small">Drag edges to retime (they snap to words; Alt for free) · drag a line to move it · ⌘/Ctrl + scroll to zoom · click a line, then ←/→ moves it, Alt+←/→ its start, Shift+←/→ its end</span>
+        <span className="tl-help">Drag edges to retime (they snap to words; Alt for free) · drag a line to move it · ⌘/Ctrl + scroll to zoom · click a line, then ←/→ moves it, Alt+←/→ its start, Shift+←/→ its end</span>
       </div>
       <div
         className="tl-scroll"
@@ -201,7 +212,8 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
               const d = drag?.id === s.id ? drag : null
               const start = d ? d.start : s.start
               const end = d ? d.end : s.end
-              const cls = `tl-seg${s.id === activeId ? ' active' : ''}${issueIds.has(s.id) ? ' issue' : ''}${d ? ' dragging' : ''}`
+              const color = colorOf?.(s)
+              const cls = `tl-seg${s.id === activeId ? ' active' : ''}${issueIds.has(s.id) ? ' issue' : ''}${d ? ' dragging' : ''}${color ? ' has-spk' : ''}`
               const down = (mode: Mode) => (e: React.PointerEvent) => {
                 if (e.button !== 0) return
                 e.stopPropagation()
@@ -212,7 +224,7 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
                 <div
                   key={s.id}
                   className={cls}
-                  style={{ left: start * zoom, width: Math.max(2, (end - start) * zoom), ...(colorOf?.(s) ? { borderLeft: `4px solid ${colorOf(s)}` } : null) }}
+                  style={{ left: start * zoom, width: Math.max(2, (end - start) * zoom), ...(color ? { '--spk': color } : null) } as React.CSSProperties}
                   title={`${formatClock(start)}–${formatClock(end)} · ${s.text}`}
                   onPointerDown={down('move')}
                   tabIndex={0}

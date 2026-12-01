@@ -1,3 +1,4 @@
+import { Merge, Trash2 } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { formatClock } from '../lib/export'
 import { newId } from '../lib/segments'
@@ -27,11 +28,13 @@ interface Props {
   follow: boolean
   issues: Map<string, Issue[]>
   speakers?: Speaker[]
+  /** Lines are streaming in: animate new rows as they arrive. */
+  live?: boolean
 }
 
 type Focus = { id: string; offset: number }
 
-export function TranscriptEditor({ segments, activeId, follow, actions, issues, speakers }: Props) {
+export function TranscriptEditor({ segments, activeId, follow, actions, issues, speakers, live }: Props) {
   const listRef = useRef<HTMLOListElement>(null)
   const pendingFocus = useRef<Focus | null>(null)
   const setFocus = useCallback((f: Focus) => void (pendingFocus.current = f), [])
@@ -55,7 +58,7 @@ export function TranscriptEditor({ segments, activeId, follow, actions, issues, 
   }, [segments])
 
   return (
-    <ol className="transcript" ref={listRef}>
+    <ol className={`transcript${live ? ' live' : ''}`} ref={listRef}>
       {segments.map((s, i) => (
         <Row
           key={s.id}
@@ -185,11 +188,11 @@ const Row = memo(function Row({
         {hasSpeakers && !turn && picker('spk spk-mini')}
         {!isLast && (
           <button onClick={() => actions.onMergeNext(id, segment.text)} title="Join with the next line" aria-label="Join with next line">
-            ⤓
+            <Merge />
           </button>
         )}
-        <button onClick={() => actions.onDelete(id)} title="Delete this line" aria-label="Delete line">
-          ×
+        <button className="danger" onClick={() => actions.onDelete(id)} title="Delete this line" aria-label="Delete line">
+          <Trash2 />
         </button>
       </span>
     </li>

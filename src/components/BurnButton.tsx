@@ -1,4 +1,6 @@
+import { Film, X } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { toast } from '../ui/toast'
 import type { CaptionSettings } from '../lib/captionStyle'
 import { downloadBlob, formatClock, stripExt } from '../lib/export'
 import type { Project, Speaker } from '../lib/types'
@@ -27,51 +29,45 @@ export function BurnButton({ project, settings, speakers, disabled }: { project:
       downloadBlob(r.blob, `${stripExt(project.name)}-captioned.mp4`)
       console.info(`Burned captions: ${r.width}×${r.height}, ${(r.ms / 1000).toFixed(1)} s, ${(r.blob.size / 1e6).toFixed(1)} MB`)
       setState({ kind: 'done', seconds: r.ms / 1000, mb: r.blob.size / 1e6 })
+      toast({
+        kind: 'ok',
+        title: 'Captioned MP4 saved',
+        sub: `Exported in ${formatClock(r.ms / 1000)} · ${(r.blob.size / 1e6).toFixed(1)} MB · no watermark`,
+        action: { label: 'Copy credit line', run: copyCredit },
+        duration: 9000,
+      })
     } catch (err) {
       if (ac.signal.aborted) return setState({ kind: 'idle' })
       console.error(err)
-      setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) })
+      const message = err instanceof Error ? err.message : String(err)
+      setState({ kind: 'error', message })
+      toast({ kind: 'error', title: 'MP4 export failed', sub: message })
     }
   }
 
   const working = state.kind === 'working'
   return (
     <>
-      <button
-        disabled={disabled || working || project.segments.length === 0}
-        onClick={run}
-        title="Re-encode the video with the captions drawn into it, as previewed"
-      >
-        {working ? `MP4 ${Math.round(state.progress * 100)}%` : 'MP4 with captions'}
-      </button>
-      {working && <button onClick={() => abort.current?.abort()}>Cancel</button>}
-      {state.kind === 'done' && (
-        <span className="muted small burn-note">
-          Exported in {formatClock(state.seconds)} · {state.mb.toFixed(1)} MB · <CreditButton />
-        </span>
+      {working ? (
+        <button className="burn-progress" onClick={() => abort.current?.abort()} title="Cancel the MP4 export">
+          <span className="ring" style={{ '--p': state.progress } as React.CSSProperties} />
+          <span className="tnum">{Math.round(state.progress * 100)}%</span>
+          <X />
+        </button>
+      ) : (
+        <button
+          className="primary"
+          disabled={disabled || project.segments.length === 0}
+          onClick={run}
+          title="Re-encode the video with the captions drawn into it, as previewed"
+        >
+          <Film /> <span className="label">MP4 with captions</span>
+        </button>
       )}
-      {state.kind === 'error' && <span className="small burn-note error-text">{state.message}</span>}
     </>
   )
 }
 
 /** The video never carries a watermark. This optional line is for the post's description, only if you want it. */
 const CREDIT = `Captions made with Hushscribe, free and private: ${location.origin}`
-
-function CreditButton() {
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      className="link small"
-      title={`Copies “${CREDIT}” for your video description. Optional; nothing is added to the video.`}
-      onClick={() =>
-        void navigator.clipboard.writeText(CREDIT).then(() => {
-          setCopied(true)
-          setTimeout(() => setCopied(false), 2000)
-        })
-      }
-    >
-      {copied ? 'Copied' : 'Copy a credit line (optional)'}
-    </button>
-  )
-}
+const copyCredit = () => void navigator.clipboard.writeText(CREDIT).then(() => toast({ title: 'Credit line copied', sub: 'Optional. Nothing is added to the video.', kind: 'ok' }))

@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { findMatches } from '../lib/find'
 import type { Segment } from '../lib/types'
@@ -89,11 +90,11 @@ export function FindBar({ segments, onReplaceOne, onReplaceAll, onClose }: Props
         aria-label="Find in transcript"
       />
       <span className="muted small find-count">{query ? (matches.length ? `${current + 1} of ${matches.length}` : 'No matches') : ''}</span>
-      <button onClick={() => step(-1)} disabled={!matches.length} title="Previous (Shift+Enter)" aria-label="Previous match">
-        ↑
+      <button onClick={() => step(-1)} disabled={!matches.length} className="ghost icon" title="Previous (Shift+Enter)" aria-label="Previous match">
+        <ChevronUp />
       </button>
-      <button onClick={() => step(1)} disabled={!matches.length} title="Next (Enter)" aria-label="Next match">
-        ↓
+      <button onClick={() => step(1)} disabled={!matches.length} className="ghost icon" title="Next (Enter)" aria-label="Next match">
+        <ChevronDown />
       </button>
       <label className="small find-case">
         <input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} /> Aa
@@ -118,8 +119,8 @@ export function FindBar({ segments, onReplaceOne, onReplaceAll, onClose }: Props
         Replace all
       </button>
       {note && <span className="muted small">{note}</span>}
-      <button className="find-close" onClick={onClose} title="Close (Esc)" aria-label="Close find">
-        ×
+      <button className="find-close ghost icon" onClick={onClose} title="Close (Esc)" aria-label="Close find">
+        <X />
       </button>
     </div>
   )

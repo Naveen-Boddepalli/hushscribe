@@ -1,7 +1,10 @@
+import { Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Range } from '../ui/Range'
 import {
   FONTS,
   PRESETS,
+  fontCss,
   fontInfo,
   nearestWeight,
   type Aspect,
@@ -51,6 +54,26 @@ const FITS: [Fit, string][] = [
   ['pad', 'Fit, black bars'],
 ]
 
+/** A tiny rendering of a preset's look for its button. */
+function Swatch({ style }: { style: CaptionStyle }) {
+  const css: React.CSSProperties = {
+    font: fontCss(style, 15),
+    color: style.color,
+    textTransform: style.uppercase ? 'uppercase' : undefined,
+    WebkitTextStroke: style.outline ? `${Math.min(2, style.outline / 12)}px ${style.outlineColor}` : undefined,
+    paintOrder: 'stroke fill',
+    textShadow: style.shadow ? `0 2px ${Math.min(8, style.shadow / 6)}px ${style.shadowColor}` : undefined,
+    background: style.box ? `color-mix(in srgb, ${style.boxColor} ${Math.round(style.boxOpacity * 100)}%, transparent)` : undefined,
+    padding: style.box ? '1px 5px' : undefined,
+    borderRadius: 3,
+  }
+  return (
+    <span className="preset-swatch" style={css}>
+      Aa <span style={style.highlight !== 'none' ? { color: style.highlightColor } : undefined}>Bb</span>
+    </span>
+  )
+}
+
 /** Caption look (presets, font, colours, position) and the export frame shape. */
 export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
   const { style, framing } = settings
@@ -70,15 +93,17 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
   const font = fontInfo(style.font)
 
   return (
-    <details className="captions-panel" open>
-      <summary>Caption style</summary>
+    <section className="panel captions-panel">
 
       <div className="presets" role="group" aria-label="Presets">
         {[...PRESETS, ...saved].map((p, i) => {
           const mine = i >= PRESETS.length
           return (
             <span key={`${mine ? 'u' : 'b'}${p.name}`} className={`preset${same(p.style, style) ? ' on' : ''}`}>
-              <button onClick={() => apply(p)}>{p.name}</button>
+              <button onClick={() => apply(p)} aria-pressed={same(p.style, style)} title={`Apply the ${p.name} style`}>
+                <Swatch style={p.style} />
+                <span className="preset-name-l">{p.name}</span>
+              </button>
               {mine && (
                 <button
                   className="preset-del"
@@ -86,7 +111,7 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
                   title="Delete this preset"
                   onClick={() => persist(saved.filter((x) => x !== p))}
                 >
-                  ×
+                  <X />
                 </button>
               )}
             </span>
@@ -94,7 +119,7 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
         })}
         {naming === null ? (
           <button className="preset-save" onClick={() => setNaming('')} title="Save the current look as a preset">
-            + Save
+            <Plus /> Save
           </button>
         ) : (
           <form
@@ -107,11 +132,15 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
             }}
           >
             <input autoFocus placeholder="Preset name" value={naming} maxLength={30} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setNaming(null)} />
-            <button type="submit">Save</button>
+            <button type="submit" className="primary">
+              Save
+            </button>
           </form>
         )}
       </div>
 
+      <div className="cap-section">
+      <h4>Text</h4>
       <div className="cap-grid">
         <label className="small">
           Words on screen
@@ -154,22 +183,27 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
         </label>
         <label className="small">
           Size
-          <input type="range" min={3} max={14} step={0.25} value={style.size} onChange={(e) => set({ size: Number(e.target.value) })} />
+          <Range min={3} max={14} step={0.25} value={style.size} onChange={(e) => set({ size: Number(e.target.value) })} />
         </label>
         <label className="small">
           Line width
-          <input type="range" min={0.4} max={0.96} step={0.01} value={style.maxWidth} onChange={(e) => set({ maxWidth: Number(e.target.value) })} />
+          <Range min={0.4} max={0.96} step={0.01} value={style.maxWidth} onChange={(e) => set({ maxWidth: Number(e.target.value) })} />
         </label>
         <label className="small row">
           <input type="checkbox" checked={style.uppercase} onChange={(e) => set({ uppercase: e.target.checked })} /> ALL CAPS
         </label>
-        <span />
         <label className="small row" title={hasSpeakers ? undefined : 'Find speakers first (Speakers panel)'}>
           <input type="checkbox" disabled={!hasSpeakers} checked={style.speakerColors} onChange={(e) => set({ speakerColors: e.target.checked })} /> Colour by speaker
         </label>
         <label className="small row" title={hasSpeakers ? undefined : 'Find speakers first (Speakers panel)'}>
           <input type="checkbox" disabled={!hasSpeakers} checked={style.speakerNames} onChange={(e) => set({ speakerNames: e.target.checked })} /> Speaker names
         </label>
+      </div>
+      </div>
+
+      <div className="cap-section">
+      <h4>Colour and effects</h4>
+      <div className="cap-grid">
 
         <label className="small color">
           Text
@@ -182,20 +216,19 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
         <label className="small color">
           Outline
           <input type="color" value={style.outlineColor} onChange={(e) => set({ outlineColor: e.target.value })} />
-          <input type="range" min={0} max={40} value={style.outline} onChange={(e) => set({ outline: Number(e.target.value) })} aria-label="Outline width" />
+          <Range min={0} max={40} value={style.outline} onChange={(e) => set({ outline: Number(e.target.value) })} aria-label="Outline width" />
         </label>
         <label className="small color">
           Shadow
           <input type="color" value={style.shadowColor} onChange={(e) => set({ shadowColor: e.target.value })} />
-          <input type="range" min={0} max={60} value={style.shadow} onChange={(e) => set({ shadow: Number(e.target.value) })} aria-label="Shadow size" />
+          <Range min={0} max={60} value={style.shadow} onChange={(e) => set({ shadow: Number(e.target.value) })} aria-label="Shadow size" />
         </label>
         <label className="small color">
-          <span>
+          <span className="row">
             <input type="checkbox" checked={style.box} onChange={(e) => set({ box: e.target.checked })} /> Box
           </span>
           <input type="color" value={style.boxColor} disabled={!style.box} onChange={(e) => set({ boxColor: e.target.value })} />
-          <input
-            type="range"
+          <Range
             min={0.1}
             max={1}
             step={0.05}
@@ -205,6 +238,12 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
             aria-label="Box opacity"
           />
         </label>
+      </div>
+      </div>
+
+      <div className="cap-section">
+      <h4>Position and shape</h4>
+      <div className="cap-grid">
         <div className="small positions">
           Position
           <span>
@@ -215,10 +254,6 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
             ))}
           </span>
         </div>
-      </div>
-      <p className="muted small hint">Or drag the caption on the video.</p>
-
-      <div className="cap-grid frame">
         <label className="small">
           Video shape
           <select value={framing.aspect} onChange={(e) => setFrame({ aspect: e.target.value as Aspect })}>
@@ -244,10 +279,12 @@ export function CaptionPanel({ settings, onChange, hasSpeakers }: Props) {
         {framing.aspect !== 'original' && framing.fit === 'crop' && (
           <label className="small">
             Keep which part
-            <input type="range" min={0} max={1} step={0.01} value={framing.focus} onChange={(e) => setFrame({ focus: Number(e.target.value) })} />
+            <Range min={0} max={1} step={0.01} value={framing.focus} onChange={(e) => setFrame({ focus: Number(e.target.value) })} />
           </label>
         )}
       </div>
-    </details>
+      <p className="hint">Tip: drag the caption on the video to place it anywhere.</p>
+      </div>
+    </section>
   )
 }
