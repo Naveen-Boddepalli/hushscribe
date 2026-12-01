@@ -53,6 +53,15 @@ const diarizer = new Diarizer()
 const NO_SEGMENTS: Segment[] = []
 const TIERS: ModelTier[] = ['fast', 'balanced', 'best']
 
+const EXPORT_HINTS: Record<ExportFormat, string> = {
+  srt: 'Subtitles for video players and YouTube',
+  vtt: 'Subtitles for the web (with speaker voices)',
+  txt: 'Plain text',
+  docx: 'Word document with timestamps',
+  md: 'Markdown with timestamps',
+  json: 'Everything, including word timings, for other tools',
+}
+
 const storedSetting = (key: string) => localStorage.getItem(`hushscribe.${key}`)
 const storeSetting = (key: string, v: string) => localStorage.setItem(`hushscribe.${key}`, v)
 
@@ -607,8 +616,21 @@ export default function App() {
               </div>
               <div className="exports">
                 <span className="muted small">Export</span>
-                {(['srt', 'vtt', 'txt'] as ExportFormat[]).map((f) => (
-                  <button key={f} disabled={project.segments.length === 0} onClick={() => downloadExport(project.segments, f, project.name, rules, shownSpeakers)}>
+                {(['srt', 'vtt', 'txt', 'docx', 'md', 'json'] as ExportFormat[]).map((f) => (
+                  <button
+                    key={f}
+                    disabled={project.segments.length === 0}
+                    title={EXPORT_HINTS[f]}
+                    onClick={() =>
+                      downloadExport(
+                        project.segments,
+                        f,
+                        { name: project.name, language: project.language === 'auto' ? project.detectedLanguage : project.language, duration: project.duration },
+                        rules,
+                        shownSpeakers,
+                      )
+                    }
+                  >
                     {f.toUpperCase()}
                   </button>
                 ))}

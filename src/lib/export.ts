@@ -1,4 +1,5 @@
 import { wrapLines } from './rules'
+import { zip } from './zip'
 import type { Segment, Speaker, SubtitleRules } from './types'
 
 /** 3723.5 → "01:02:03,500" (SRT) or "01:02:03.500" (VTT). */
@@ -73,17 +74,130 @@ export function toVtt(segments: Segment[], rules?: SubtitleRules, speakers?: Spe
   return `WEBVTT\n\n${body}`
 }
 
-export type ExportFormat = 'txt' | 'srt' | 'vtt'
-
-const builders: Record<ExportFormat, [(s: Segment[], r?: SubtitleRules, sp?: Speaker[]) => string, string]> = {
-  txt: [toTxt, 'text/plain'],
-  srt: [toSrt, 'application/x-subrip'],
-  vtt: [toVtt, 'text/vtt'],
+/** A paragraph for documents: a speaker turn, or a run of lines without a long pause. */
+export interface Paragraph {
+  start: number
+  speaker: string
+  text: string
 }
 
-export function downloadExport(segments: Segment[], format: ExportFormat, baseName: string, rules?: SubtitleRules, speakers?: Speaker[]) {
-  const [build, mime] = builders[format]
-  downloadBlob(new Blob([build(segments, rules, speakers)], { type: `${mime};charset=utf-8` }), `${stripExt(baseName)}.${format}`)
+/** Groups lines into readable paragraphs: new paragraph at a speaker change, a pause of 2 s+, or ~600 characters. */
+export function paragraphs(segments: Segment[], speakers?: Speaker[]): Paragraph[] {
+  const list = segments.filter((s) => s.text.trim().length > 0)
+  const out: Paragraph[] = []
+  list.forEach((s, i) => {
+    const prev = list[i - 1]
+    const cur = out[out.length - 1]
+    const sameTurn = prev && s.speaker === prev.speaker
+    if (cur && sameTurn && s.start - prev.end < 2 && cur.text.length < 600) cur.text += ` ${s.text.trim()}`
+    else out.push({ start: s.start, speaker: nameOf(speakers, s.speaker), text: s.text.trim() })
+  })
+  return out
+}
+
+/** Markdown with a timestamp (and speaker, if any) at the start of each paragraph. */
+export function toMarkdown(segments: Segment[], speakers: Speaker[] | undefined, title: string): string {
+  const body = paragraphs(segments, speakers)
+    .map((p) => `**[${formatClock(p.start)}]${p.speaker ? ` ${p.speaker}:` : ''}** ${p.text}`)
+    .join('\n\n')
+  return `# ${title}\n\n${body}\n`
+}
+
+export interface ExportMeta {
+  name: string
+  language?: string
+  duration?: number
+}
+
+const ms = (t: number) => Math.round(t * 1000) / 1000
+
+/** Everything, for scripts and other tools: times in seconds, words included. */
+export function toJson(segments: Segment[], speakers: Speaker[] | undefined, meta: ExportMeta): string {
+  const doc = {
+    name: meta.name,
+    language: meta.language,
+    duration: meta.duration === undefined ? undefined : ms(meta.duration),
+    speakers: speakers?.length ? speakers : undefined,
+    segments: segments
+      .filter((s) => s.text.trim().length > 0)
+      .map((s) => ({
+        start: ms(s.start),
+        end: ms(s.end),
+        text: s.text.trim(),
+        speaker: s.speaker ? nameOf(speakers, s.speaker) || s.speaker : undefined,
+        words: s.words?.map((w) => ({ text: w.text.trim(), start: ms(w.start), end: ms(w.end) })),
+      })),
+  }
+  return JSON.stringify(doc, null, 2) + '\n'
+}
+
+const xml = (t: string) =>
+  t
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    // Characters XML 1.0 can't hold.
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+
+const run = (text: string, props = '') => `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}<w:t xml:space="preserve">${xml(text)}</w:t></w:r>`
+
+/** A Word document: title, then one paragraph per turn with a bold timestamp and speaker. */
+export function toDocx(segments: Segment[], speakers: Speaker[] | undefined, title: string): Uint8Array<ArrayBuffer> {
+  const paras = paragraphs(segments, speakers)
+    .map((p) => {
+      const head = `[${formatClock(p.start)}]${p.speaker ? ` ${p.speaker}:` : ''} `
+      return `<w:p><w:pPr><w:spacing w:after="160"/></w:pPr>${run(head, '<w:b/><w:color w:val="555555"/>')}${run(p.text)}</w:p>`
+    })
+    .join('')
+  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:after="240"/></w:pPr>${run(title, '<w:b/><w:sz w:val="36"/>')}</w:p>${paras}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`
+  return zip([
+    {
+      name: '[Content_Types].xml',
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+    },
+    {
+      name: '_rels/.rels',
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+    },
+    { name: 'word/document.xml', data: document },
+  ])
+}
+
+export type ExportFormat = 'txt' | 'srt' | 'vtt' | 'md' | 'json' | 'docx'
+
+const MIME: Record<ExportFormat, string> = {
+  txt: 'text/plain;charset=utf-8',
+  srt: 'application/x-subrip;charset=utf-8',
+  vtt: 'text/vtt;charset=utf-8',
+  md: 'text/markdown;charset=utf-8',
+  json: 'application/json;charset=utf-8',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+}
+
+export function buildExport(segments: Segment[], format: ExportFormat, meta: ExportMeta, rules?: SubtitleRules, speakers?: Speaker[]): string | Uint8Array<ArrayBuffer> {
+  const title = stripExt(meta.name)
+  switch (format) {
+    case 'txt':
+      return toTxt(segments, rules, speakers)
+    case 'srt':
+      return toSrt(segments, rules, speakers)
+    case 'vtt':
+      return toVtt(segments, rules, speakers)
+    case 'md':
+      return toMarkdown(segments, speakers, title)
+    case 'json':
+      return toJson(segments, speakers, meta)
+    case 'docx':
+      return toDocx(segments, speakers, title)
+  }
+}
+
+export function downloadExport(segments: Segment[], format: ExportFormat, meta: ExportMeta, rules?: SubtitleRules, speakers?: Speaker[]) {
+  const data = buildExport(segments, format, meta, rules, speakers)
+  downloadBlob(new Blob([data], { type: MIME[format] }), `${stripExt(meta.name)}.${format}`)
 }
 
 export const stripExt = (name: string) => name.replace(/\.[^.]+$/, '')
