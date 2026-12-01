@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BurnButton } from './components/BurnButton'
+import { CaptionPanel } from './components/CaptionPanel'
+import { CaptionStage } from './components/CaptionStage'
 import { Dropzone } from './components/Dropzone'
 import { FindBar } from './components/FindBar'
 import { RulesPanel } from './components/RulesPanel'
@@ -12,7 +14,10 @@ import { History, mergeWithNext, moveBy, remove, setText, setTimes, splitAt } fr
 import { computePeaks } from './lib/peaks'
 import { replaceAll, replaceAt } from './lib/find'
 import { checkAll, fixSegments } from './lib/rules'
-import { downloadExport, formatClock, toVtt, type ExportFormat } from './lib/export'
+import { withDefaults, type CaptionSettings } from './lib/captionStyle'
+import { toAss } from './lib/ass'
+import { downloadBlob, downloadExport, formatClock, stripExt, type ExportFormat } from './lib/export'
+import { frameGeometry } from './lib/frame'
 import { defaultTier, detectDevice, LANGUAGES, modelFor, type DeviceInfo } from './lib/models'
 import { newId } from './lib/segments'
 import { Transcriber } from './lib/transcriber'
@@ -321,12 +326,20 @@ export default function App() {
   const mediaUrl = useMemo(() => (project ? URL.createObjectURL(project.media) : null), [project?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => void (mediaUrl && URL.revokeObjectURL(mediaUrl)), [mediaUrl])
 
-  // Live caption preview on the video, regenerated as the transcript changes.
-  const vttUrl = useMemo(
-    () => (project ? URL.createObjectURL(new Blob([toVtt(project.segments, project.rules ?? DEFAULT_RULES)], { type: 'text/vtt' })) : null),
-    [project?.segments, project?.rules], // eslint-disable-line react-hooks/exhaustive-deps
+  const captions = useMemo(() => withDefaults(project?.captions), [project?.captions])
+  const setCaptions = useCallback(
+    (c: CaptionSettings) => setProject((cur) => (cur ? { ...cur, captions: c, updatedAt: Date.now() } : cur)),
+    [],
   )
-  useEffect(() => () => void (vttUrl && URL.revokeObjectURL(vttUrl)), [vttUrl])
+  const moveCaption = useCallback(
+    (x: number, y: number) =>
+      setProject((cur) => {
+        if (!cur) return cur
+        const c = withDefaults(cur.captions)
+        return { ...cur, captions: { ...c, style: { ...c.style, x, y } }, updatedAt: Date.now() }
+      }),
+    [],
+  )
 
   const rules = project?.rules ?? DEFAULT_RULES
   const issues = useMemo(() => checkAll(project?.segments ?? [], rules), [project?.segments, rules])
@@ -450,9 +463,15 @@ export default function App() {
             <div className="player">
               {mediaUrl &&
                 (isVideo ? (
-                  <video ref={mediaRef} src={mediaUrl} controls onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}>
-                    {vttUrl && <track key={vttUrl} kind="subtitles" src={vttUrl} srcLang="en" label="Transcript" default />}
-                  </video>
+                  <CaptionStage
+                    key={mediaUrl}
+                    mediaRef={mediaRef}
+                    src={mediaUrl}
+                    segments={project.segments}
+                    settings={captions}
+                    onTime={setCurrentTime}
+                    onMove={moveCaption}
+                  />
                 ) : (
                   <audio ref={mediaRef} src={mediaUrl} controls onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)} />
                 ))}
@@ -477,7 +496,19 @@ export default function App() {
                     {f.toUpperCase()}
                   </button>
                 ))}
-                {isVideo && <BurnButton project={project} disabled={busy} />}
+                <button
+                  disabled={project.segments.length === 0}
+                  title="Styled subtitles for video editors (Premiere, Resolve, Aegisub, VLC)"
+                  onClick={() => {
+                    const v = mediaRef.current
+                    const g = isVideo && v?.videoWidth ? frameGeometry(v.videoWidth, v.videoHeight, captions.framing) : { width: 1920, height: 1080 }
+                    const text = toAss(project.segments, captions.style, g.width, g.height)
+                    downloadBlob(new Blob([text], { type: 'text/x-ssa' }), `${stripExt(project.name)}.ass`)
+                  }}
+                >
+                  ASS
+                </button>
+                {isVideo && <BurnButton project={project} settings={captions} disabled={busy} />}
               </div>
               <div className="edit-bar">
                 <button onClick={() => undoRedo('undo')} disabled={!canUndo} title="Undo (⌘Z / Ctrl+Z)">
@@ -501,6 +532,7 @@ export default function App() {
                 onFix={() => edit((segs) => fixSegments(segs, rules, project.duration))}
                 onNext={nextIssue}
               />
+              {isVideo && <CaptionPanel settings={captions} onChange={setCaptions} />}
               <p className="muted small hint">Enter splits a line at the cursor · Backspace at the start joins it to the line above</p>
             </div>
             <Timeline

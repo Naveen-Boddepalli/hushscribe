@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { CaptionSettings } from '../lib/captionStyle'
 import { downloadBlob, formatClock, stripExt } from '../lib/export'
 import type { Project } from '../lib/types'
 
@@ -8,23 +9,26 @@ type State =
   | { kind: 'done'; seconds: number; mb: number }
   | { kind: 'error'; message: string }
 
-/** Experimental: export an MP4 with the captions burned into the picture. */
-export function BurnButton({ project, disabled }: { project: Project; disabled: boolean }) {
+/** Export an MP4 with the captions burned into the picture, exactly as previewed. */
+export function BurnButton({ project, settings, disabled }: { project: Project; settings: CaptionSettings; disabled: boolean }) {
   const [state, setState] = useState<State>({ kind: 'idle' })
+  const abort = useRef<AbortController | null>(null)
 
   const run = async () => {
     setState({ kind: 'working', progress: 0 })
+    const ac = new AbortController()
+    abort.current = ac
     try {
       // Loaded on demand: the muxer is only needed for this export.
       const { burnCaptions, canBurn } = await import('../lib/burn')
       if (!(await canBurn())) throw new Error('This browser cannot encode video (WebCodecs H.264 is missing)')
-      const r = await burnCaptions(project.media, project.segments, (progress) =>
-        setState({ kind: 'working', progress }),
-      )
+      const r = await burnCaptions(project.media, project.segments, settings, (progress) => setState({ kind: 'working', progress }), ac.signal)
+      if (ac.signal.aborted) return setState({ kind: 'idle' })
       downloadBlob(r.blob, `${stripExt(project.name)}-captioned.mp4`)
       console.info(`Burned captions: ${r.width}×${r.height}, ${(r.ms / 1000).toFixed(1)} s, ${(r.blob.size / 1e6).toFixed(1)} MB`)
       setState({ kind: 'done', seconds: r.ms / 1000, mb: r.blob.size / 1e6 })
     } catch (err) {
+      if (ac.signal.aborted) return setState({ kind: 'idle' })
       console.error(err)
       setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) })
     }
@@ -36,10 +40,11 @@ export function BurnButton({ project, disabled }: { project: Project; disabled: 
       <button
         disabled={disabled || working || project.segments.length === 0}
         onClick={run}
-        title="Re-encode the video with captions drawn into it (beta)"
+        title="Re-encode the video with the captions drawn into it, as previewed"
       >
         {working ? `MP4 ${Math.round(state.progress * 100)}%` : 'MP4 with captions'}
       </button>
+      {working && <button onClick={() => abort.current?.abort()}>Cancel</button>}
       {state.kind === 'done' && (
         <span className="muted small burn-note">
           Exported in {formatClock(state.seconds)} · {state.mb.toFixed(1)} MB

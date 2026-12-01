@@ -12,7 +12,11 @@ import {
   QUALITY_HIGH,
   canEncodeVideo,
 } from 'mediabunny'
-import { captionAt, drawCaption } from './captions'
+import { type CaptionSettings } from './captionStyle'
+import { drawCaption } from './captions'
+import { buildCues, cueAt } from './cues'
+import { loadFont } from './fonts'
+import { drawFrame, frameGeometry } from './frame'
 import type { Segment } from './types'
 
 export interface BurnResult {
@@ -30,21 +34,30 @@ export async function canBurn(): Promise<boolean> {
 
 /**
  * Re-encode a video with captions drawn into every frame (WebCodecs, hardware
- * H.264 where available). Audio is copied through untouched when the codec
- * fits MP4, so it stays in sync and loses no quality.
+ * H.264 where available), cropped or padded to the chosen shape. Audio is
+ * copied through untouched when the codec fits MP4, so it stays in sync and
+ * loses no quality.
  */
 export async function burnCaptions(
   media: Blob,
   segments: Segment[],
+  settings: CaptionSettings,
   onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
 ): Promise<BurnResult> {
   const t0 = performance.now()
+  const { style, framing } = settings
+  const cues = buildCues(segments, style.wordsPerCaption)
+  await loadFont(style, segments.map((x) => x.text).join(''))
   const input = new Input({ source: new BlobSource(media), formats: [MP4, QTFF, WEBM, MATROSKA] })
+  const track = await input.getPrimaryVideoTrack()
+  if (!track) throw new Error('This file has no video track')
+  const g = frameGeometry(track.displayWidth, track.displayHeight, framing)
   const target = new BufferTarget()
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target })
 
-  let canvas: OffscreenCanvas | null = null
-  let ctx: OffscreenCanvasRenderingContext2D | null = null
+  const canvas = new OffscreenCanvas(g.width, g.height)
+  const ctx = canvas.getContext('2d')!
   const conversion = await Conversion.init({
     input,
     output,
@@ -52,15 +65,12 @@ export async function burnCaptions(
       codec: 'avc',
       bitrate: QUALITY_HIGH,
       forceTranscode: true,
+      processedWidth: g.width,
+      processedHeight: g.height,
       process: (sample) => {
-        const w = sample.displayWidth
-        const h = sample.displayHeight
-        if (!canvas || canvas.width !== w || canvas.height !== h) {
-          canvas = new OffscreenCanvas(w, h)
-          ctx = canvas.getContext('2d')!
-        }
-        sample.draw(ctx!, 0, 0, w, h)
-        drawCaption(ctx!, captionAt(segments, sample.timestamp), w, h)
+        drawFrame(ctx, (c, ...r) => sample.draw(c, ...r), g)
+        const t = sample.timestamp
+        drawCaption(ctx, cueAt(cues, t), t, style, g.width, g.height)
         return canvas
       },
     },
@@ -70,13 +80,18 @@ export async function burnCaptions(
     throw new Error(`This video can't be re-encoded in this browser (${why})`)
   }
   conversion.onProgress = onProgress
-  await conversion.execute()
+  const abort = () => void conversion.cancel()
+  signal?.addEventListener('abort', abort)
+  try {
+    await conversion.execute()
+  } finally {
+    signal?.removeEventListener('abort', abort)
+  }
 
-  const video = await input.getPrimaryVideoTrack()
   return {
     blob: new Blob([target.buffer!], { type: 'video/mp4' }),
     ms: performance.now() - t0,
-    width: video?.displayWidth ?? 0,
-    height: video?.displayHeight ?? 0,
+    width: g.width,
+    height: g.height,
   }
 }
