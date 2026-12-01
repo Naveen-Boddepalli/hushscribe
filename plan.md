@@ -210,7 +210,7 @@ Always show the download size before fetching, and allow cancelling.
 
 ## 11. Open questions
 
-1. Open source from day one, or after launch?
+1. Open source from day one, or after launch? *Licence chosen: MIT (`LICENSE`). Making the repo public is still your call.*
 2. Which languages matter most for the first users? (Decides the default model and test set.)
 3. Framework: React or Svelte? (React has more ready-made editor and waveform components.)
 4. Serve models from Hugging Face, or mirror them on our own CDN for reliability?
@@ -282,10 +282,10 @@ Always show the download size before fetching, and allow cancelling.
   - the Wi-Fi-off hook video shot list
   - a pre-launch checklist
   
-  The posts don't say "open source": the repo is private with no licence (open question 1)
+  The code is MIT-licensed. The posts only say "open source" in the lines marked for a public repo
 - [ ] Not yet, needs you:
   - create the Netlify site and pick the domain
-  - decide on open source
+  - make the repo public (it already has the MIT licence), if you want it open
   - test on a Windows laptop and an Android phone
   - record the hook video
   - submit the sitemap in Search Console

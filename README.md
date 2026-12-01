@@ -13,6 +13,7 @@ The speech model runs on your own GPU, inside the browser tab. Nothing is upload
 ![No account](https://img.shields.io/badge/account-not%20needed-2e9e6a?style=flat-square)
 ![Works offline](https://img.shields.io/badge/offline-after%20first%20visit-3a5bd9?style=flat-square)
 ![No watermark](https://img.shields.io/badge/watermark-never-3a5bd9?style=flat-square)
+![MIT License](https://img.shields.io/badge/license-MIT-3a5bd9?style=flat-square)
 ![Whisper](https://img.shields.io/badge/speech-Whisper%20%C2%B7%20WebGPU-555?style=flat-square)
 ![React 19](https://img.shields.io/badge/React-19-555?style=flat-square&logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-555?style=flat-square&logo=typescript)
@@ -277,4 +278,6 @@ Built with [Transformers.js](https://github.com/huggingface/transformers.js) and
 
 ## License
 
-No licence has been chosen yet (see the open questions in [plan.md](plan.md)). Until a `LICENSE` file is added, all rights are reserved.
+Hushscribe is released under the [MIT License](LICENSE).
+
+Third-party parts keep their own licences: Mediabunny is MPL 2.0, the WeSpeaker model is CC BY 4.0 (credit it if you redistribute it), and the caption fonts are SIL OFL 1.1. See [Credits](#credits).

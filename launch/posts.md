@@ -1,6 +1,6 @@
 # Launch posts (drafts)
 
-Replace `[SITE]` with the live address. Lines marked *(if open source)* only go in once the repo is public and has a licence. Keep the numbers in line with the facts list in [README.md](README.md).
+Replace `[SITE]` with the live address. Lines marked *(if open source)* only go in once the repo is public. Keep the numbers in line with the facts list in [README.md](README.md).
 
 ---
 
@@ -35,7 +35,7 @@ Replace `[SITE]` with the live address. Lines marked *(if open source)* only go 
 >
 > No account, no limits, no watermark, no analytics. Hosting is a static site, so it costs me close to nothing to keep it free.
 >
-> *(if open source)* Source: [GitHub link] ([licence])
+> *(if open source)* Source: [GitHub link] (MIT)
 
 ---
 
@@ -102,7 +102,7 @@ Replace `[SITE]` with the live address. Lines marked *(if open source)* only go 
 > - Works offline after the first load (service worker), with a test that checks zero network requests
 > - Models load from Hugging Face by default, and you could mirror them
 >
-> Source: [GitHub link] ([licence]) · Hosted version: [SITE]
+> Source: [GitHub link] (MIT) · Hosted version: [SITE]
 
 ---
 

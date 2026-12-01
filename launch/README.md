@@ -10,8 +10,8 @@ Drafts for launching Hushscribe. Nothing here has been posted. Replace `[SITE]` 
 1. **Create the Netlify site** from the GitHub repo. `netlify.toml` already holds the build command and headers.
    Netlify sets `URL` at build time, so canonical links, the sitemap and the share image use your real address automatically.
 2. **Pick the address.** Check that the name and domain are free and that no trademark clashes (plan, top). With a custom domain, make it the primary domain in Netlify so `URL` points at it.
-3. **Decide on open source** (plan §11, question 1). The repo is private and has no licence today, so the posts below do **not** say "open source".
-   - If you open it: add a `LICENSE` (MIT fits; MPL code from Mediabunny stays MPL), make the repo public, then use the optional "Source" lines in the posts.
+3. **Decide whether to make the repo public** (plan §11, question 1). The code is MIT-licensed (`LICENSE`), but the repo is still private, so the posts below do **not** say "open source".
+   - If you open it: make the repo public, then use the optional "Source" lines in the posts. Mediabunny stays MPL 2.0.
    - **Skip r/selfhosted unless the code is public.** People there expect something they can run themselves.
 4. **Smoke test the live site:**
    - Run `npm run test:e2e` against the build.
