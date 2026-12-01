@@ -16,7 +16,8 @@ export function formatTimestamp(seconds: number, separator: ',' | '.'): string {
 
 /** Short clock for the UI: 75 → "1:15", 3723 → "1:02:03". */
 export function formatClock(seconds: number): string {
-  const t = Math.max(0, Math.floor(seconds))
+  // Unknown lengths (NaN, Infinity) show as 0:00 rather than "Infinity:NaN:NaN".
+  const t = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
   const s = t % 60
   const m = Math.floor(t / 60) % 60
   const h = Math.floor(t / 3600)

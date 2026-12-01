@@ -12,6 +12,8 @@ interface Props {
   src: string
   segments: Segment[]
   speakers?: Speaker[]
+  /** Length from the decoded audio, for files whose container has no duration (browser-recorded WebM). */
+  knownDuration?: number
   settings: CaptionSettings
   onTime: (t: number) => void
   onMove: (x: number, y: number) => void
@@ -41,7 +43,7 @@ function nearestCue(cues: Cue[], t: number): Cue | null {
  * captions drawn by the same renderer as the MP4 export. Drag the caption
  * to move it; click elsewhere to play or pause.
  */
-export function CaptionStage({ mediaRef, src, segments, speakers, settings, onTime, onMove }: Props) {
+export function CaptionStage({ mediaRef, src, segments, speakers, knownDuration, settings, onTime, onMove }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [dims, setDims] = useState({ w: 16, h: 9 })
   const [playing, setPlaying] = useState(false)
@@ -133,8 +135,12 @@ export function CaptionStage({ mediaRef, src, segments, speakers, settings, onTi
     const onPlay = () => (setPlaying(true), start())
     const onPause = () => (setPlaying(false), stop(), draw())
     const onMeta = () => {
-      if (v.videoWidth) setDims({ w: v.videoWidth, h: v.videoHeight })
-      setDuration(v.duration || 0)
+      // Keep the same object when nothing changed: a new one would rebuild the
+      // frame geometry, re-run this effect and call onMeta again, forever.
+      const w = v.videoWidth
+      const h = v.videoHeight
+      if (w) setDims((d) => (d.w === w && d.h === h ? d : { w, h }))
+      setDuration(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : (knownDuration ?? 0))
     }
     const onTimeUpdate = () => {
       setTime(v.currentTime)
@@ -162,7 +168,7 @@ export function CaptionStage({ mediaRef, src, segments, speakers, settings, onTi
       v.removeEventListener('seeked', onSeeked)
       v.removeEventListener('timeupdate', onTimeUpdate)
     }
-  }, [mediaRef, g, cues, style, fontTick])
+  }, [mediaRef, g, cues, style, fontTick, knownDuration])
 
   const toggle = () => {
     const v = mediaRef.current

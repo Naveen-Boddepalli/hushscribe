@@ -26,6 +26,11 @@ describe('formatClock', () => {
     expect(formatClock(75)).toBe('1:15')
     expect(formatClock(3723)).toBe('1:02:03')
   })
+
+  it('shows unknown lengths as 0:00', () => {
+    expect(formatClock(Infinity)).toBe('0:00')
+    expect(formatClock(NaN)).toBe('0:00')
+  })
 })
 
 describe('exports', () => {

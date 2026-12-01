@@ -602,6 +602,7 @@ export default function App() {
                     src={mediaUrl}
                     segments={project.segments}
                     speakers={shownSpeakers}
+                    knownDuration={project.duration}
                     settings={captions}
                     onTime={setCurrentTime}
                     onMove={moveCaption}
