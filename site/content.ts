@@ -4,6 +4,8 @@
  * and what plan.md has measured; update both together.
  */
 
+import { icon } from './icons.ts'
+
 export interface Faq {
   q: string
   a: string
@@ -70,9 +72,12 @@ export const FAQ: Record<string, Faq> = {
   },
 }
 
+const yes = icon('check', 16)
+const no = icon('minus', 16)
+
 const steps = (items: string[]) => `<ol class="steps">${items.map((s) => `<li>${s}</li>`).join('')}</ol>`
 
-const privacyNote = `<section class="note"><h2>Private by design</h2><p>Hushscribe runs the speech model in your browser. Your recording never leaves your device: no upload, no account, no tracking scripts. After the first visit it works with Wi-Fi turned off.</p></section>`
+const privacyNote = `<section class="note"><span class="note-icon">${icon('shield', 26)}</span><h2>Private by design</h2><p>Hushscribe runs the speech model in your browser. Your recording never leaves your device: no upload, no account, no tracking scripts. After the first visit it works with Wi-Fi turned off.</p></section>`
 
 export const LANDING: Page = {
   path: '/',
@@ -83,16 +88,21 @@ export const LANDING: Page = {
   lede: 'Drop in audio or video and get an editable transcript, subtitles and captioned video. Everything runs in your browser. No upload, no signup, no minute limits, no watermark.',
   cta: 'Start transcribing',
   body: `
-<section class="features">
-  <div><h3>Transcribe</h3><p>Whisper speech recognition on your own GPU or CPU. About 100 languages, detected for you, with word-level timings. Add names and jargon so they’re spelled your way.</p></div>
-  <div><h3>Edit</h3><p>Fix text inline, split and join lines, drag timings on a waveform, find and replace, undo anything. The word being spoken is highlighted as it plays.</p></div>
-  <div><h3>Subtitles</h3><p>Export SRT, VTT and styled ASS, or the transcript as Word, Markdown, text or JSON. Line length, reading speed and time on screen are checked, and fixed in one click.</p></div>
-  <div><h3>Captions on video</h3><p>Burn styled, animated captions into an MP4 for Reels, Shorts and TikTok. Presets, word highlight, crop to 9:16. No watermark.</p></div>
-  <div><h3>Speakers</h3><p>Label who said what, rename speakers and fix mistakes. Transcripts come out as readable interviews, and captions can show each speaker’s name and colour.</p></div>
-  <div><h3>Translate</h3><p>Turn speech in any supported language into English subtitles.</p></div>
-</section>
 <section>
-  <h2>How it works</h2>
+<span class="kicker">Everything in one place</span>
+<h2>From raw recording to finished subtitles</h2>
+<div class="features">
+  <div><span class="f-icon">${icon('audio', 20)}</span><h3>Transcribe</h3><p>Whisper speech recognition on your own GPU or CPU. About 100 languages, detected for you, with word-level timings. Add names and jargon so they’re spelled your way.</p></div>
+  <div><span class="f-icon">${icon('edit', 20)}</span><h3>Edit</h3><p>Fix text inline, split and join lines, drag timings on a waveform, find and replace, undo anything. The word being spoken is highlighted as it plays.</p></div>
+  <div><span class="f-icon">${icon('captions', 20)}</span><h3>Subtitles</h3><p>Export SRT, VTT and styled ASS, or the transcript as Word, Markdown, text or JSON. Line length, reading speed and time on screen are checked, and fixed in one click.</p></div>
+  <div><span class="f-icon">${icon('video', 20)}</span><h3>Captions on video</h3><p>Burn styled, animated captions into an MP4 for Reels, Shorts and TikTok. Presets, word highlight, crop to 9:16. No watermark.</p></div>
+  <div><span class="f-icon">${icon('users', 20)}</span><h3>Speakers</h3><p>Label who said what, rename speakers and fix mistakes. Transcripts come out as readable interviews, and captions can show each speaker’s name and colour.</p></div>
+  <div><span class="f-icon">${icon('languages', 20)}</span><h3>Translate</h3><p>Turn speech in any supported language into English subtitles.</p></div>
+</div>
+</section>
+<section id="how">
+  <span class="kicker">How it works</span>
+  <h2>Four steps, no account</h2>
   ${steps([
     'Open the app and drop in an audio or video file (MP3, M4A, WAV, MP4, MOV, WebM).',
     'The first time, your browser downloads a speech model (from about 80 MB to 1 GB, depending on the model and your device) and keeps it for next time.',
@@ -101,22 +111,24 @@ export const LANDING: Page = {
   ])}
 </section>
 <section>
+  <span class="kicker">Compared</span>
   <h2>Why not a cloud service?</h2>
-  <table class="compare">
+  <div class="compare-wrap"><table class="compare">
     <thead><tr><th></th><th>Typical cloud service</th><th>Hushscribe</th></tr></thead>
     <tbody>
-      <tr><td>Your audio</td><td>Uploaded to their servers</td><td>Stays on your device</td></tr>
-      <tr><td>Account</td><td>Required</td><td>None</td></tr>
-      <tr><td>Limits</td><td>Minutes per month or per file</td><td>None</td></tr>
-      <tr><td>Price</td><td>Monthly subscription</td><td>Free</td></tr>
-      <tr><td>Captioned video</td><td>Often watermarked on free plans</td><td>No watermark</td></tr>
-      <tr><td>Offline</td><td>No</td><td>Yes, after the first visit</td></tr>
+      <tr><td>Your audio</td><td>${no}Uploaded to their servers</td><td>${yes}Stays on your device</td></tr>
+      <tr><td>Account</td><td>${no}Required</td><td>${yes}None</td></tr>
+      <tr><td>Limits</td><td>${no}Minutes per month or per file</td><td>${yes}None</td></tr>
+      <tr><td>Price</td><td>${no}Monthly subscription</td><td>${yes}Free</td></tr>
+      <tr><td>Captioned video</td><td>${no}Often watermarked on free plans</td><td>${yes}No watermark</td></tr>
+      <tr><td>Offline</td><td>${no}No</td><td>${yes}Yes, after the first visit</td></tr>
     </tbody>
-  </table>
+  </table></div>
 </section>
 ${privacyNote}
 <section>
-  <h2>Made for</h2>
+  <span class="kicker">Who it’s for</span>
+  <h2>Made for people with real recordings</h2>
   <ul class="for">
     <li><strong>Creators:</strong> subtitles for YouTube, captions burned into Reels and Shorts.</li>
     <li><strong>Students:</strong> lecture recordings into searchable notes.</li>

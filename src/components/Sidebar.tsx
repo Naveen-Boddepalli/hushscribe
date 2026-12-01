@@ -24,7 +24,14 @@ const THEMES: [ThemeChoice, typeof Sun, string][] = [
 export function Logo() {
   return (
     <span className="logo" aria-hidden>
-      <AudioLines strokeWidth={2.4} />
+      {/* Same mark as public/favicon.svg, on the gradient tile. */}
+      <svg viewBox="12 14 40 42" fill="#fff">
+        <rect x="14" y="26" width="5" height="12" rx="2.5" />
+        <rect x="23" y="18" width="5" height="28" rx="2.5" />
+        <rect x="32" y="22" width="5" height="20" rx="2.5" />
+        <rect x="41" y="28" width="5" height="8" rx="2.5" />
+        <rect x="14" y="48" width="36" height="4" rx="2" opacity=".7" />
+      </svg>
     </span>
   )
 }

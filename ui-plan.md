@@ -163,6 +163,5 @@ Each phase ships on its own, gets a before/after screenshot and is committed sep
 - Renaming a project in place.
 - Undo toast for deleting a project (it still asks to confirm).
 - Lighthouse pass.
-- Restyling the marketing site (`public/site.css`) to the same tokens.
 
-**Also done:** the ⌘K command palette (actions, edits, exports, panels, theme, projects, recent commands), the `?` shortcuts sheet and Space for play/pause.
+**Also done:** the ⌘K command palette (actions, edits, exports, panels, theme, projects, recent commands), the `?` shortcuts sheet and Space for play/pause. The marketing site (`site/*.ts`, `public/site.css`) now uses the same tokens, with a hero mockup of the app, icon cards, and a new favicon, app icons and OG image.

@@ -1,8 +1,45 @@
 import { APP_PATH, LANGS, type Page } from './content.ts'
+import { icon, logo } from './icons.ts'
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-const LOGO = `<svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#3a5bd9"/><g fill="#fff"><rect x="14" y="26" width="5" height="12" rx="2.5"/><rect x="23" y="18" width="5" height="28" rx="2.5"/><rect x="32" y="22" width="5" height="20" rx="2.5"/><rect x="41" y="28" width="5" height="8" rx="2.5"/></g><rect x="14" y="48" width="36" height="4" rx="2" fill="#fff" opacity=".7"/></svg>`
+/** Waveform bars for the landing mockup; deterministic so every build is identical. */
+const waveBars = () => {
+  const n = 180
+  let bars = ''
+  for (let i = 0; i < n; i++) {
+    const h = 0.18 + 0.82 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11) + 0.25 * Math.sin(i * 1.7))
+    const height = Math.min(1, h) * 40
+    bars += `<rect x="${i * 5}" y="${(40 - height) / 2}" width="2.4" height="${height.toFixed(1)}" rx="1.2"/>`
+  }
+  return `<svg viewBox="0 0 ${n * 5} 40" preserveAspectRatio="none" fill="currentColor">${bars}</svg>`
+}
+
+/** A picture of the app in plain HTML and CSS: caption preview, transcript, waveform. */
+const MOCKUP = `<div class="mock" aria-hidden="true">
+<div class="mock-bar"><i></i><i></i><i></i><b>interview.mp4 · Hushscribe</b></div>
+<div class="mock-body">
+<div class="mock-video"><div class="mock-cap">Your audio<em>never</em>leaves</div></div>
+<div class="mock-lines">
+<div class="mock-line"><span>0:00</span><span><b class="mock-spk" style="color:#3a7bd5">Samantha</b>Welcome back to the show.</span></div>
+<div class="mock-line"><span>0:04</span><span><b class="mock-spk" style="color:#e0703a">Daniel</b>So where does the transcription actually happen?</span></div>
+<div class="mock-line on"><span>0:09</span><span><b class="mock-spk" style="color:#3a7bd5">Samantha</b>Right here, on <mark>your</mark> own laptop. Nothing is uploaded.</span></div>
+<div class="mock-line"><span>0:15</span><span>That’s why it still works with the Wi-Fi off.</span></div>
+</div>
+</div>
+<div class="mock-wave">${waveBars()}</div>
+</div>`
+
+const TRUST = `<div class="trust"><span>${icon('lock', 16)} Never leaves your device</span><span>${icon('offline', 16)} Works offline</span><span>${icon('infinity', 16)} No limits, no watermark</span></div>`
+
+const GUIDES: [string, string][] = [
+  ['/free-transcription-no-upload/', 'Free transcription, no upload'],
+  ['/mp4-to-srt/', 'MP4 to SRT'],
+  ['/transcribe-audio-offline/', 'Transcribe audio offline'],
+  ['/add-captions-to-video-free/', 'Add captions to video'],
+  ['/auto-captions-for-reels/', 'Captions for Reels and Shorts'],
+  ['/privacy/', 'Privacy'],
+]
 
 /** JSON-LD for the app itself, on the landing page. */
 const appSchema = (site: string) =>
@@ -21,12 +58,13 @@ const appSchema = (site: string) =>
 export function renderPage(p: Page, site: string): string {
   const url = site + (p.path === '/404.html' ? '/' : p.path)
   const faqs = p.faqs?.length
-    ? `<section class="faq"><h2>Questions</h2>${p.faqs.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}</section>`
+    ? `<section class="faq"><h2>Questions, answered</h2>${p.faqs.map((f) => `<details><summary>${esc(f.q)}${icon('chevron')}</summary><p>${esc(f.a)}</p></details>`).join('')}</section>`
     : ''
   const cta = `<a class="cta" href="${APP_PATH}">${esc(p.cta ?? 'Open Hushscribe')}</a>`
   const popular = LANGS.slice(0, 12)
     .map((l) => `<a href="/transcribe/${l.slug}/">${l.name}</a>`)
-    .join(' · ')
+    .join('')
+  const landing = p.path === '/'
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -38,7 +76,8 @@ ${p.path === '/404.html' ? '<meta name="robots" content="noindex">' : `<link rel
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#3a5bd9">
+<meta name="theme-color" content="#09090e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f6fa" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Hushscribe">
 <meta property="og:title" content="${esc(p.title)}">
@@ -52,22 +91,32 @@ ${p.path === '/404.html' ? '<meta name="robots" content="noindex">' : `<link rel
 ${p.path === '/' ? `<script type="application/ld+json">${appSchema(site)}</script>` : ''}
 </head>
 <body>
-<header class="top"><a class="brand" href="/">${LOGO}<span>Hushscribe</span></a><nav><a href="/transcribe/">Languages</a><a href="/privacy/">Privacy</a><a class="cta small" href="${APP_PATH}">Open app</a></nav></header>
-<main>
+<header class="top"><div class="wrap"><a class="brand" href="/">${logo()}<span>Hushscribe</span></a><nav><a href="/transcribe/">Languages</a><a href="/privacy/">Privacy</a><a class="cta small" href="${APP_PATH}">Open app</a></nav></div></header>
+<div class="hero-bg">
+<div class="aurora" aria-hidden="true"><div class="grid-lines"></div></div>
+<div class="wrap">
 <section class="hero">
+<span class="eyebrow">${icon('sparkles', 15)} ${landing ? 'Whisper AI, running on your device' : 'Free · Private · No upload'}</span>
 <h1>${esc(p.h1)}</h1>
 <p class="lede">${esc(p.lede)}</p>
-${cta}
-<p class="fine">Free · No signup · Works offline after the first visit</p>
+<div class="actions">${cta}${landing ? '<a class="ghost-btn" href="#how">How it works</a>' : ''}</div>
+${TRUST}
+${landing ? MOCKUP : ''}
 </section>
+</div>
+</div>
+<main>
 ${p.body}
 ${faqs}
-${p.body ? `<section class="end">${cta}</section>` : ''}
+${p.body ? `<section class="end"><h2>Ready when you are</h2><p>Open the app, drop in a file and watch the transcript appear. Nothing to install, nothing to sign up for.</p>${cta}</section>` : ''}
 </main>
 <footer>
-<p><a href="/free-transcription-no-upload/">Free transcription, no upload</a> · <a href="/mp4-to-srt/">MP4 to SRT</a> · <a href="/transcribe-audio-offline/">Transcribe offline</a> · <a href="/add-captions-to-video-free/">Add captions to video</a> · <a href="/auto-captions-for-reels/">Captions for Reels</a></p>
-<p>${popular} · <a href="/transcribe/">All languages</a></p>
-<p class="fine">Speech recognition by OpenAI Whisper (MIT). Speaker models: pyannote (MIT) and WeSpeaker (CC BY 4.0). <a href="/privacy/">Privacy</a></p>
+<div class="wrap">
+<div><a class="brand" href="/">${logo(26)}<span>Hushscribe</span></a><p>Free, private transcription, subtitles and captioned video. Everything runs in your browser.</p></div>
+<div><h4>Guides</h4><ul>${GUIDES.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}</ul></div>
+<div><h4>Languages</h4><div class="footer-langs">${popular}<a href="/transcribe/">All languages →</a></div></div>
+<p class="footer-fine">Speech recognition by OpenAI Whisper (MIT). Speaker models: pyannote (MIT) and WeSpeaker (CC BY 4.0). No accounts, no analytics, no tracking. <a href="/privacy/">Privacy</a></p>
+</div>
 </footer>
 </body>
 </html>
