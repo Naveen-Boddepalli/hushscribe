@@ -5,7 +5,7 @@ import { APP_PATH, LANDING, LANGS, LANGUAGE_INDEX, NOT_FOUND, PRIVACY, SEO_PAGES
 import { renderPage, renderRobots, renderSitemap } from './render.ts'
 
 /** Netlify sets URL at build time; fall back to the default site address. */
-export const siteUrl = () => (process.env.URL ?? process.env.SITE_URL ?? 'https://hushscribe.netlify.app').replace(/\/$/, '')
+export const siteUrl = () => (process.env.URL ?? process.env.SITE_URL ?? 'https://hushscribe-transcription.netlify.app').replace(/\/$/, '')
 
 export function allPages(): Page[] {
   return [LANDING, ...SEO_PAGES, LANGUAGE_INDEX, ...LANGS.map(languagePage), PRIVACY, NOT_FOUND]

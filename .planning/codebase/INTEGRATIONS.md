@@ -72,7 +72,7 @@ last_mapped_at: 2026-12-01
 ## Environment Configuration
 
 **Required env vars:**
-- None required to develop, test, or build (`site/plugin.ts` falls back to `'https://hushscribe.netlify.app'`).
+- None required to develop, test, or build (`site/plugin.ts` falls back to `'https://hushscribe-transcription.netlify.app'`).
 
 **Optional env vars:**
 - `URL` / `SITE_URL` (`site/plugin.ts`) — Overrides canonical origin for static HTML pages, Open Graph metadata, `sitemap.xml`, and `robots.txt`.

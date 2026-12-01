@@ -60,7 +60,7 @@ last_mapped_at: 2026-12-01
 
 **Environment:**
 - No `.env` or secret files exist in the repository.
-- Optional build-time variables: `URL` (provided by Netlify) or `SITE_URL`, defaulting to `https://hushscribe.netlify.app` in `site/plugin.ts` for canonical links, Open Graph URLs, `sitemap.xml`, and `robots.txt`.
+- Optional build-time variables: `URL` (provided by Netlify) or `SITE_URL`, defaulting to `https://hushscribe-transcription.netlify.app` in `site/plugin.ts` for canonical links, Open Graph URLs, `sitemap.xml`, and `robots.txt`.
 - Optional script variable: `HEADED` in `e2e/offline.mjs`, `e2e/bench.mjs`, and `scripts/readme-media.mjs` to launch Playwright Chrome in headed mode.
 - Production mode flag: `import.meta.env.PROD` in `src/lib/offline.ts` enables `/sw.js` service-worker registration only in production builds.
 - Client preferences persisted in `localStorage` (`hushscribe.theme`, `hushscribe.tier`, `hushscribe.language`, `hushscribe.task`, `hushscribe.vocabulary`, `hushscribe.presets`) via `app/index.html`, `src/App.tsx`, `src/lib/theme.ts`, and `src/components/CaptionPanel.tsx`.
