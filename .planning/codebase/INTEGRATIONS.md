@@ -74,7 +74,7 @@ last_mapped_at: 2026-12-01
 - None required to develop, test, or build (`site/plugin.ts` falls back to `'https://hushscribe.vercel.app'`).
 
 **Optional env vars:**
-- `URL` / `SITE_URL` (`site/plugin.ts`) — Overrides canonical origin for static HTML pages, Open Graph metadata, `sitemap.xml`, and `robots.txt`.
+- `SITE_URL` / `VERCEL_PROJECT_PRODUCTION_URL` (`site/plugin.ts`) — Overrides canonical origin for static HTML pages, Open Graph metadata, `sitemap.xml`, and `robots.txt`.
 - `HEADED` (`e2e/offline.mjs`, `e2e/bench.mjs`, `scripts/readme-media.mjs`) — Runs Playwright Chrome visibly instead of headless.
 - Optional `SITE_URL` (Vercel project environment variable) sets the canonical address for a custom domain. Deploys come from Vercel's Git integration, so CI holds no deploy secrets.
 

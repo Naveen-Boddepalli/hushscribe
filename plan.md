@@ -108,7 +108,7 @@ Browser tab
     ├── Projects and transcripts: IndexedDB
     └── Large media: OPFS (Origin Private File System)
 
-Hosting: Netlify (static), with COOP/COEP headers for SharedArrayBuffer
+Hosting: Vercel (static), with COOP/COEP headers for SharedArrayBuffer
 ```
 
 **Key decisions**
@@ -202,7 +202,7 @@ Always show the download size before fetching, and allow cancelling.
 
 ## 10. Sustainability (keeping it free)
 
-- Static hosting on the Netlify free tier; models served from the Hugging Face CDN
+- Static hosting on Vercel Hobby; models served from the Hugging Face CDN
 - Donations through GitHub Sponsors or Buy Me a Coffee
 - Optional later: a paid desktop build or a team add-on. Never a cap on the free web app.
 
@@ -219,7 +219,7 @@ Always show the download size before fetching, and allow cancelling.
 
 ## 12. First week task list
 
-- [x] Scaffold Vite + React + TypeScript with COOP/COEP headers (`netlify.toml`; dev and preview servers send them too). Not deployed yet: see the hosting note below.
+- [x] Scaffold Vite + React + TypeScript with COOP/COEP headers (`vercel.json`; dev and preview servers send them too). Deployed on Vercel: see the hosting note below.
 - [x] ASR worker: Transformers.js v4 + Whisper in a Web Worker, WebGPU with WASM fallback
 - [x] Switch to WebGPU + large-v3-turbo, log the real-time factor (first number below)
 - [x] Audio decode + resample to 16 kHz mono. Now streamed with Mediabunny + WebCodecs (see the gap check below), with Web Audio as the fallback; ffmpeg.wasm turned out not to be needed
@@ -268,7 +268,7 @@ Always show the download size before fetching, and allow cancelling.
 
 ### M5 Polish + launch progress (started 2026-12-01)
 
-- [x] **Static site** built by a Vite plugin (`site/`): landing page at `/`, the five search pages from §9, a page for each of 23 languages (with honest quality notes, e.g. Hindi needs Best), privacy, 404, `sitemap.xml` and `robots.txt`. Plain HTML and CSS, no scripts and no web fonts, so pages load instantly and crawlers read everything. Canonical links and share tags use Netlify's `URL`. **The app moved to `/app/`**
+- [x] **Static site** built by a Vite plugin (`site/`): landing page at `/`, the five search pages from §9, a page for each of 23 languages (with honest quality notes, e.g. Hindi needs Best), privacy, 404, `sitemap.xml` and `robots.txt`. Plain HTML and CSS, no scripts and no web fonts, so pages load instantly and crawlers read everything. Canonical links and share tags use `SITE_URL`, else Vercel's `VERCEL_PROJECT_PRODUCTION_URL`. **The app moved to `/app/`**
 - [x] **PWA:** PNG icons (192, 512, maskable, Apple touch) and a 1200×630 share image, rendered from the logo by `npm run images`. The service worker is generated per build with the exact file list (~29 MB, mostly the ONNX Runtime WASM). It stores the whole app on the first visit and reuses unchanged files from the previous release. New releases install in the background and the app shows "A new version is ready · Reload" instead of swapping code mid-transcription
 - [x] **Error boundary:** a crash shows Reload / Try to continue instead of a blank page
 - [x] **Privacy check (§7), automated:** `npm run test:e2e` builds and serves the app, then runs these steps in Chrome:
@@ -284,7 +284,7 @@ Always show the download size before fetching, and allow cancelling.
   
   The code is MIT-licensed. The posts only say "open source" in the lines marked for a public repo
 - [ ] Not yet, needs you:
-  - create the Netlify site and pick the domain
+  - pick a custom domain for the Vercel project (optional)
   - make the repo public (it already has the MIT licence), if you want it open
   - test on a Windows laptop and an Android phone
   - record the hook video
