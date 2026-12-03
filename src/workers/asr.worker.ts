@@ -78,14 +78,17 @@ async function planChunks(jobId: number, audio: Float32Array): Promise<Chunk[] |
       () => cancelled.has(jobId),
     )
     if (!probs) return null
-    chunks = chunkBySpeech(probs, audio.length, { sampleRate: SAMPLE_RATE })
     // Music or singing: Silero hears little speech in a lot of sound, so send
     // everything audible instead of dropping most of the file.
-    const { audibleSeconds, coverage } = audibleCoverage(audio, chunks, { sampleRate: SAMPLE_RATE })
+    const silero = chunkBySpeech(probs, audio.length, { sampleRate: SAMPLE_RATE })
+    const { audibleSeconds, coverage } = audibleCoverage(audio, silero, { sampleRate: SAMPLE_RATE })
     if (audibleSeconds >= MIN_AUDIBLE_SECONDS && coverage < MIN_SPEECH_COVERAGE) {
       console.info(`Silero found speech in ${Math.round(coverage * 100)}% of ${audibleSeconds.toFixed(1)} s of sound (music?), using energy-based chunking`)
       method = 'energy'
       chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE }).filter((c) => !c.silent)
+    } else {
+      // Otherwise keep Silero's speech, carried on through held sung notes.
+      chunks = chunkBySpeech(probs, audio.length, { sampleRate: SAMPLE_RATE }, audio)
     }
   } catch (err) {
     console.warn('Silero VAD unavailable, using energy-based chunking', err)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audibleCoverage, chunkBySpeech, speechRegions, VAD_WINDOW } from './vad'
+import { audibleCoverage, chunkBySpeech, loudWindows, speechRegions, sustainRegions, VAD_WINDOW } from './vad'
 
 const SR = 16000
 /** Probabilities for `seconds` of audio, speech where `isSpeech(t)` holds. */
@@ -79,5 +79,58 @@ describe('audibleCoverage', () => {
 
   it('counts an all-silent file as fully covered', () => {
     expect(audibleCoverage(new Float32Array(10 * SR), [], { sampleRate: SR })).toEqual({ audibleSeconds: 0, coverage: 1 })
+  })
+})
+
+describe('held notes', () => {
+  /** A tone whose amplitude at time t is `level(t)`. */
+  const audioFor = (seconds: number, level: (t: number) => number) =>
+    Float32Array.from({ length: seconds * SR }, (_, i) => level(i / SR) * Math.sin(i / 3))
+  // Sung words 1–3 s and 8–10 s, a held note 3–7 s that Silero scores as non-speech.
+  const sungProbs = () => probsFor(12, (t) => (t >= 1 && t < 3) || (t >= 8 && t < 10))
+
+  it('carries a region through a note as loud as the words', () => {
+    const audio = audioFor(12, (t) => (t >= 1 && t < 7) || (t >= 8 && t < 10) ? 0.3 : 0)
+    const c = chunkBySpeech(sungProbs(), 12 * SR, { sampleRate: SR, breakSeconds: 0.5 }, audio)
+    // Without audio the 3–8 s gap splits the song in two and drops the note.
+    expect(chunkBySpeech(sungProbs(), 12 * SR, { sampleRate: SR, breakSeconds: 0.5 })).toHaveLength(2)
+    expect(secs(c[0].end)).toBeGreaterThanOrEqual(7)
+  })
+
+  it('leaves a file that is loud throughout to Silero', () => {
+    // No quieter background to compare with (a loud music bed under speech).
+    const audio = audioFor(12, () => 0.3)
+    expect(chunkBySpeech(sungProbs(), 12 * SR, { sampleRate: SR, breakSeconds: 0.5 }, audio)).toHaveLength(2)
+  })
+
+  it('stops at a quieter music bed', () => {
+    // Words at 0.3 over a 0.1 bed everywhere: the bed alone is not speech.
+    const audio = audioFor(12, (t) => ((t >= 1 && t < 3) || (t >= 8 && t < 10) ? 0.3 : 0.1))
+    const c = chunkBySpeech(sungProbs(), 12 * SR, { sampleRate: SR, breakSeconds: 0.5 }, audio)
+    expect(c).toHaveLength(2)
+    expect(secs(c[0].end)).toBeLessThan(3.6)
+  })
+
+  it('carries on only for a note that ends', () => {
+    const probs = probsFor(30, (t) => t >= 1 && t < 3)
+    const sustained = (loudUntil: number, maxSustainSeconds = 8) => {
+      const audio = audioFor(30, (t) => (t >= 1 && t < loudUntil ? 0.3 : 0))
+      const regions = speechRegions(probs, 30 * SR, { sampleRate: SR })
+      const loud = loudWindows(audio, regions, { sampleRate: SR })
+      return secs(sustainRegions(regions, loud, 30 * SR, { sampleRate: SR, maxSustainSeconds })[0][1])
+    }
+    expect(sustained(6)).toBeCloseTo(6, 0) // a 3 s note
+    expect(sustained(20)).toBeCloseTo(3.2, 1) // still going after 8 s: a music bed
+    expect(sustained(6, 2)).toBeCloseTo(3.2, 1) // longer than the limit
+    expect(sustained(30)).toBeCloseTo(3.2, 1) // loud to the end of the file
+  })
+
+  it('never cuts an overlong chunk inside a held note', () => {
+    // 30 s of singing; Silero dips to zero during a note at 16–20 s, and at a breath at 25 s.
+    const audio = audioFor(40, (t) => (t >= 5 && t < 35 && Math.abs(t - 25) > 0.2 ? 0.3 : 0))
+    const probs = probsFor(40, (t) => t >= 5 && t < 35 && !(t >= 16 && t < 20) && Math.abs(t - 25) > 0.2)
+    const c = chunkBySpeech(probs, 40 * SR, { sampleRate: SR }, audio)
+    expect(secs(c[0].start)).toBeCloseTo(4.8, 1)
+    expect(secs(c[0].end)).toBeCloseTo(25, 0)
   })
 })
