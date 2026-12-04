@@ -1,6 +1,7 @@
 # The offline e2e test in Playwright's Firefox and WebKit (the engine behind
 # Safari), on GitHub's CPU runners. CI's test-e2e job covers Google Chrome. Kept
-# out of CI so these engines don't hold up deploys while support is checked.
+# in its own workflow so a failure in one of these engines shows up separately
+# from CI. Run it locally with BROWSER=firefox (or webkit) npm run test:e2e.
 name: Browsers
 on:
   push:
