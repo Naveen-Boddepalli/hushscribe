@@ -12,14 +12,12 @@ on:
       - main
     paths-ignore:
       - docs/**
-      - launch/**
       - '**/*.md'
   pull_request:
     branches:
       - main
     paths-ignore:
       - docs/**
-      - launch/**
       - '**/*.md'
 jobs:
   test:

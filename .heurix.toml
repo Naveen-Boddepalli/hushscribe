@@ -14,7 +14,7 @@ default_branch = "main"
 pin_actions = true
 # harden = true          # add permissions, concurrency, job timeouts and persist-credentials: false to an existing ci.yml
 timeout_minutes = 20   # timeout-minutes for generated jobs
-paths_ignore = ["docs/**", "launch/**", "**/*.md"]  # skip CI when only these files change
+paths_ignore = ["docs/**", "**/*.md"]  # skip CI when only these files change
 # paths = ["src/**", "tests/**"]         # run CI only for these files (replaces the monorepo filter)
 #
 # [ci.action_shas]

@@ -1,4 +1,4 @@
-// Accuracy and speed per model (plan §7): word error rate against reference
+// Accuracy and speed per model: word error rate against reference
 // transcripts, plus the real-time factor the app reports.
 //
 // Usage:

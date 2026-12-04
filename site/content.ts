@@ -1,7 +1,7 @@
 /*
  * Content of the static site: the landing page, search landing pages and one
  * page per language. Every claim here should match what the app really does
- * and what plan.md has measured; update both together.
+ * and the numbers measured in the README; update both together.
  */
 
 import { icon } from './icons.ts'

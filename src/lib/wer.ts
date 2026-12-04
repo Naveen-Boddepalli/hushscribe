@@ -1,4 +1,4 @@
-// Word error rate, for the quality bar in plan §7. No imports, so the
+// Word error rate, for the accuracy benchmark (e2e/bench.mjs). No imports, so the
 // benchmark script (Node) can load this file directly.
 
 /** Lowercase words with punctuation removed (keeps letters and digits in any script). */
