@@ -16,13 +16,14 @@ dist-ssr
 .vscode/*
 !.vscode/extensions.json
 .idea
+.claude/
 .DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-test-media
+/test-media
 
 # Browser profile for the offline test (holds downloaded models)
 e2e/.profile
