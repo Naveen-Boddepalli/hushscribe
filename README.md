@@ -11,16 +11,17 @@ The speech model runs on your own GPU, inside the browser tab. Nothing is upload
 
 ### [**Open Hushscribe →**](https://hushscribe.vercel.app/app/)
 
-<sub>Free, no sign-up. Works in Chrome, Edge, Safari and Firefox.</sub>
+<sub>Free and open source, no sign-up. Works in Chrome, Edge, Safari and Firefox.</sub>
 
 ![No upload](https://img.shields.io/badge/uploads-none-2e9e6a?style=flat-square)
 ![No account](https://img.shields.io/badge/account-not%20needed-2e9e6a?style=flat-square)
 ![Works offline](https://img.shields.io/badge/offline-after%20first%20visit-3a5bd9?style=flat-square)
 ![No watermark](https://img.shields.io/badge/watermark-never-3a5bd9?style=flat-square)
-![MIT License](https://img.shields.io/badge/license-MIT-3a5bd9?style=flat-square)
+[![MIT License](https://img.shields.io/badge/license-MIT-3a5bd9?style=flat-square)](LICENSE)
 ![Whisper](https://img.shields.io/badge/speech-Whisper%20%C2%B7%20WebGPU-555?style=flat-square)
+[![CI](https://img.shields.io/github/actions/workflow/status/Naveen-Boddepalli/hushscribe/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Naveen-Boddepalli/hushscribe/actions/workflows/ci.yml)
 
-[Features](#features) · [Demo](#demo) · [How it works](#how-it-works) · [Speed and accuracy](#speed-and-accuracy) · [Privacy](#privacy-verified) · [Browsers](#browser-support) · [Run it](#run-it-yourself)
+[Features](#features) · [Demo](#demo) · [How it works](#how-it-works) · [Speed and accuracy](#speed-and-accuracy) · [Privacy](#privacy-verified) · [Browsers](#browser-support) · [Run it](#run-it-yourself) · [Contributing](#contributing)
 
 </div>
 
@@ -168,13 +169,13 @@ Speed depends on your graphics card. Without WebGPU, Hushscribe runs on the proc
 
 ## Privacy, verified
 
-"Nothing leaves your device" is checked by an automated test, not just promised. On every change, the test:
+"Nothing leaves your device" is checked by an [automated test](e2e/offline.mjs), not just promised. On every change to the app, [CI](https://github.com/Naveen-Boddepalli/hushscribe/actions/workflows/ci.yml) runs it in Chrome, and [another workflow](https://github.com/Naveen-Boddepalli/hushscribe/actions/workflows/browsers.yml) runs it in Firefox and WebKit. The test:
 
 1. **Online:** opens the app and transcribes a clip, which downloads the model.
 2. **Offline:** **stops the web server, turns the network off**, reloads, and transcribes again.
 3. **Checks** that the transcript still comes back and that not a single request reached the network.
 
-A deliberate leak makes the test fail, so the check has teeth. There are no analytics, no cookies and no accounts. The only thing the host sees is ordinary server logs of page loads, as the privacy page explains.
+A deliberate leak makes the test fail, so the check has teeth. There are no analytics, no cookies and no accounts. The only thing the host sees is ordinary server logs of page loads, as the [privacy page](https://hushscribe.vercel.app/privacy/) explains.
 
 ## Browser support
 
@@ -198,6 +199,25 @@ npm run dev
 ```
 
 Then open <http://localhost:5173/app/>.
+
+To host your own copy, run `npm run build` and serve the `dist/` folder from any static host. Send these two headers with every file, so the processor path can use several threads:
+
+```text
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+[`vercel.json`](vercel.json) has the full set of headers and cache rules used for the live site.
+
+## Contributing
+
+Bug reports, fixes and ideas are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md): it covers setup, tests, code style and what runs on a pull request. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app is put together.
+
+- **Found a bug?** [Open a bug report](https://github.com/Naveen-Boddepalli/hushscribe/issues/new?template=bug_report.yml).
+- **Not a Mac?** [Share how fast it runs on your device](https://github.com/Naveen-Boddepalli/hushscribe/issues/new?template=device_report.yml). Speed has only been measured on a Mac so far.
+- **Security problem?** Please [report it privately](SECURITY.md), not in a public issue.
+
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Credits
 
