@@ -1,0 +1,82 @@
+# Architecture
+
+Hushscribe has no backend. The build is a folder of static files, and everything that touches the user's media happens in their browser tab: decoding, speech recognition, speaker detection, editing, and encoding captioned video. This page is a map for contributors. For setup and workflow, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Two surfaces, one origin
+
+| Path | What it is | Source |
+| --- | --- | --- |
+| `/`, `/transcribe/…`, `/privacy/` | Static landing, language and privacy pages, plus `sitemap.xml` and `robots.txt` | `site/` (a Vite plugin) |
+| `/app/` | The React app | `app/index.html` → `src/main.tsx` |
+| `/sw.js` | Service worker that stores the app for offline use | `site/sw.template.js` |
+
+`site/plugin.ts` renders the static pages at build time (and serves them in dev), and writes `sw.js` with the list of files in this build. The service worker's cache name changes whenever any file does, so a new deploy shows the "update available" banner. It's only registered in production builds (`src/lib/offline.ts`).
+
+Both `vite.config.ts` and `vercel.json` send cross-origin isolation headers (COOP and COEP). Without them the browser won't allow `SharedArrayBuffer`, which multithreaded WASM needs.
+
+## The app
+
+```text
+src/main.tsx              mounts App, error boundary, update banner, toasts
+src/App.tsx               projects, the current job, undo history, playback time
+  components/             start screen, transcript editor, timeline, caption stage, panels
+  lib/                    plain TypeScript: no React, unit-tested in Node
+  workers/                speech, voice activity and speaker models, off the main thread
+```
+
+`App.tsx` owns the state. Components get data and callbacks as props and stay thin. Logic that can be written without the DOM lives in `src/lib/` so it can be unit-tested: transcript edits (`edit.ts`), subtitle rules (`rules.ts`, `wrap.ts`), word grouping (`words.ts`), speaker clustering (`diarize.ts`, `speakers.ts`) and every export format (`export.ts`, `ass.ts`, `zip.ts`).
+
+## Transcribing a file
+
+1. **Decode.** `decodeToMono16k` (`src/lib/audio.ts`) turns the file into 16 kHz mono samples. It streams through [Mediabunny](https://mediabunny.dev/) in blocks so long recordings don't fill memory, and falls back to the Web Audio API for formats Mediabunny can't read. `peaks.ts` computes the waveform for the timeline.
+2. **Load the model.** `Transcriber` (`src/lib/transcriber.ts`) starts `src/workers/asr.worker.ts` on first use. The worker loads Whisper through [Transformers.js](https://github.com/huggingface/transformers.js) with the model, device and precision chosen in `src/lib/models.ts`: WebGPU when the browser has it, WASM otherwise, and a size that fits the device's memory.
+3. **Find speech.** Silero VAD (`src/workers/vad.ts`) scores the audio, and `chunkBySpeech` (`src/lib/vad.ts`) cuts it into chunks of speech, skipping silence. If VAD fails, `chunkAudio` (`src/lib/chunk.ts`) splits by loudness instead.
+4. **Recognise.** With the language set to auto, `detectLanguage` (`src/lib/language.ts`) runs once on the first chunk. Then each chunk goes through Whisper with word timestamps, prompted with the user's custom words (`vocabulary.ts`). Words are grouped into subtitle-sized lines (`groupWords` in `words.ts`), and text repeated across chunk edges is dropped (`dropRepeats` in `segments.ts`).
+5. **Stream and save.** The worker posts lines back as each chunk finishes. `App.tsx` adds them and saves the project to IndexedDB shortly after each change, and when the tab is hidden. An interrupted job resumes from where it stopped.
+
+Worker messages are typed as discriminated unions in `src/workers/protocol.ts`.
+
+## Finding speakers
+
+`Diarizer` (`src/lib/diarizer.ts`) runs `src/workers/diarize.worker.ts`:
+
+1. pyannote segmentation 3.0 (WASM) looks at 10-second windows with a 5-second step and marks who is speaking in each frame (`decodeWindow`, `localSpeakers`).
+2. WeSpeaker (WebGPU, falling back to WASM) turns each local speaker's audio into a voice print.
+3. Voice prints are clustered across windows into speakers (`cluster`), and per-frame activity is built (`aggregate`).
+4. Back on the main thread, `applyDiarization` (`src/lib/speakers.ts`) gives each line its speaker.
+
+The worker only runs the models; the window, clustering and assignment maths is plain code in `src/lib/diarize.ts`, with unit tests.
+
+## Captions and video export
+
+The caption preview and the MP4 export are drawn by the same code, so the export matches the preview exactly:
+
+- `frameGeometry` and `drawFrame` (`src/lib/frame.ts`) crop or pad the video to the chosen shape (9:16, 1:1, 4:5, 16:9).
+- `buildCues` (`src/lib/cues.ts`) splits lines into on-screen captions of 1 to 5 words.
+- `layoutCaption` and `drawCaption` (`src/lib/captions.ts`) draw a caption, with the word highlight, onto any 2D canvas.
+
+`CaptionStage.tsx` calls these on a canvas over the `<video>` for the live preview. `burnCaptions` (`src/lib/burn.ts`) calls them on an `OffscreenCanvas` for every frame and encodes the result with WebCodecs and Mediabunny. `canBurn` checks for an H.264 encoder first; if there isn't one, the app offers the ASS subtitle export instead. Mediabunny and `burn.ts` are imported only when needed, to keep the first load small.
+
+Caption fonts are bundled from Fontsource (`src/lib/fonts.ts`), so export never needs the network.
+
+## Where data lives
+
+| What | Where |
+| --- | --- |
+| Projects (media file, transcript, speakers, caption style) | IndexedDB database `hushscribe`, store `projects` (`src/lib/db.ts`) |
+| Preferences (model, language, custom words, theme, caption presets) | `localStorage`, keys starting with `hushscribe.` |
+| Speech and speaker models | Transformers.js's Cache Storage, filled from Hugging Face on first use |
+| The app's own files | The service worker's cache |
+
+Nothing is sent anywhere. The offline test (`e2e/offline.mjs`) checks this in CI: it transcribes once online, then stops the server, cuts the network, reloads and transcribes again, and fails if any request tries to leave the device.
+
+## Models
+
+| Model | Used for | Hugging Face repo |
+| --- | --- | --- |
+| Whisper base, small, large-v3 turbo | Speech recognition | `onnx-community/whisper-*_timestamped` |
+| Silero VAD | Skipping silence | `onnx-community/silero-vad` |
+| pyannote segmentation 3.0 | Who speaks when | `onnx-community/pyannote-segmentation-3.0` |
+| WeSpeaker ResNet34-LM | Voice prints | `onnx-community/wespeaker-voxceleb-resnet34-LM` |
+
+Licences and credits are in the [README](../README.md#credits).

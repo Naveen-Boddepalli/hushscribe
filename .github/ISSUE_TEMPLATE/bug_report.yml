@@ -1,0 +1,68 @@
+name: Bug report
+description: Something doesn't work or looks wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please **don't attach private recordings or transcripts**: describe them, or use a clip you have the rights to share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include any error message the app showed.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app and pick the Balanced model
+        2. Drop in a 10-minute MP4
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Chrome
+        - Edge
+        - Safari
+        - Firefox
+        - Other (say below)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Browser version, OS and device
+      placeholder: Chrome 142, Windows 11, laptop with Intel Iris Xe
+    validations:
+      required: true
+  - type: dropdown
+    id: model
+    attributes:
+      label: Model
+      options:
+        - Fast
+        - Balanced
+        - Best
+        - Not relevant
+  - type: input
+    id: media
+    attributes:
+      label: File type and length
+      placeholder: MP4 (H.264), 12 minutes
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output
+      description: Errors from the browser's developer tools console (right-click → Inspect → Console), if any.
+      render: text

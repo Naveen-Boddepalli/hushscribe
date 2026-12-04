@@ -1,0 +1,36 @@
+name: Speed on my device
+description: Share how fast Hushscribe runs on your hardware.
+title: "Speed: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Speed has only been measured on a Mac, so results from other devices help a lot. When a transcript finishes, the app shows how long the audio was, how long it took, the speed (for example "11.4× real time") and the model it used. Copy those below.
+  - type: textarea
+    id: speed
+    attributes:
+      label: Result
+      placeholder: |
+        4:39 of audio · 0:24 taken · 11.4× real time
+        Fast (Whisper base) on WebGPU · 3:52 of speech
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Edge 142
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, OS, processor and graphics
+      placeholder: Lenovo ThinkPad T14, Windows 11, Ryzen 7 PRO 7840U, Radeon 780M
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Problems, other models you tried, or how the result looked.
