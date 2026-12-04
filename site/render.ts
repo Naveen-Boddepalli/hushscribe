@@ -32,6 +32,8 @@ const MOCKUP = `<div class="mock" aria-hidden="true">
 
 const TRUST = `<div class="trust"><span>${icon('lock', 16)} Never leaves your device</span><span>${icon('offline', 16)} Works offline</span><span>${icon('infinity', 16)} No limits, no watermark</span></div>`
 
+const SOURCE_URL = 'https://github.com/Naveen-Boddepalli/hushscribe'
+
 const GUIDES: [string, string][] = [
   ['/free-transcription-no-upload/', 'Free transcription, no upload'],
   ['/mp4-to-srt/', 'MP4 to SRT'],
@@ -113,7 +115,7 @@ ${p.body ? `<section class="end"><h2>Ready when you are</h2><p>Open the app, dro
 </main>
 <footer>
 <div class="wrap">
-<div><a class="brand" href="/">${logo(26)}<span>Hushscribe</span></a><p>Free, private transcription, subtitles and captioned video. Everything runs in your browser.</p></div>
+<div><a class="brand" href="/">${logo(26)}<span>Hushscribe</span></a><p>Free, private transcription, subtitles and captioned video. Everything runs in your browser.</p><p><a class="footer-source" href="${SOURCE_URL}">Open source on GitHub →</a></p></div>
 <div><h4>Guides</h4><ul>${GUIDES.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}</ul></div>
 <div><h4>Languages</h4><div class="footer-langs">${popular}<a href="/transcribe/">All languages →</a></div></div>
 <p class="footer-fine">Speech recognition by OpenAI Whisper (MIT). Speaker models: pyannote (MIT) and WeSpeaker (CC BY 4.0). No accounts, no analytics, no tracking. <a href="/privacy/">Privacy</a></p>

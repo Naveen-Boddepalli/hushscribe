@@ -345,6 +345,8 @@ footer a { color: var(--text-2); text-decoration: none; }
 footer a:hover { color: var(--text); }
 footer .brand { margin-bottom: 12px; }
 footer p { margin: 0 0 10px; }
+footer .footer-source { color: var(--text); font-weight: 600; }
+footer .footer-source:hover { text-decoration: underline; }
 .footer-langs { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .footer-fine { grid-column: 1 / -1; padding-top: 22px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-3); }
 .footer-fine a { color: var(--text-3); text-decoration: underline; }
