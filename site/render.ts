@@ -32,6 +32,20 @@ const MOCKUP = `<div class="mock" aria-hidden="true">
 
 const TRUST = `<div class="trust"><span>${icon('lock', 16)} Never leaves your device</span><span>${icon('offline', 16)} Works offline</span><span>${icon('infinity', 16)} No limits, no watermark</span></div>`
 
+/** A flat, "silent" waveform for the 404 page; deterministic so every build is identical. */
+const flatBars = () => {
+  const n = 110
+  let bars = ''
+  for (let i = 0; i < n; i++) {
+    const height = 1.4 + 1.4 * Math.abs(Math.sin(i * 0.9) * Math.cos(i * 0.23))
+    bars += `<rect x="${i * 4}" y="${(12 - height / 2).toFixed(2)}" width="2" height="${height.toFixed(2)}" rx="1"/>`
+  }
+  return `<svg viewBox="0 0 ${n * 4} 24" preserveAspectRatio="none" fill="currentColor">${bars}</svg>`
+}
+
+/** 404 artwork: the digits drawn as audio bars, then a flat line where the speech should be. */
+const NOT_FOUND_ART = `<div class="nf-art" aria-hidden="true"><span class="nf-code">404</span><div class="nf-line">${flatBars()}</div></div>`
+
 const SOURCE_URL = 'https://github.com/Naveen-Boddepalli/hushscribe'
 
 const GUIDES: [string, string][] = [
@@ -67,6 +81,7 @@ export function renderPage(p: Page, site: string): string {
     .map((l) => `<a href="/transcribe/${l.slug}/">${l.name}</a>`)
     .join('')
   const landing = p.path === '/'
+  const notFound = p.path === '/404.html'
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -99,11 +114,12 @@ ${p.path === '/' ? `<script type="application/ld+json">${appSchema(site)}</scrip
 <div class="grid-lines" aria-hidden="true"></div>
 <div class="wrap">
 <section class="hero">
-<span class="eyebrow">${icon('sparkles', 15)} ${landing ? 'Whisper AI, running on your device' : 'Free · Private · No upload'}</span>
+<span class="eyebrow">${icon(notFound ? 'audio' : 'sparkles', 15)} ${notFound ? '404 · Silence detected' : landing ? 'Whisper AI, running on your device' : 'Free · Private · No upload'}</span>
+${notFound ? NOT_FOUND_ART : ''}
 <h1>${esc(p.h1)}</h1>
 <p class="lede">${esc(p.lede)}</p>
-<div class="actions">${cta}${landing ? '<a class="ghost-btn" href="#how">How it works</a>' : ''}</div>
-${TRUST}
+<div class="actions">${cta}${landing ? '<a class="ghost-btn" href="#how">How it works</a>' : ''}${notFound ? '<a class="ghost-btn" href="/">Back to home</a>' : ''}</div>
+${notFound ? '' : TRUST}
 ${landing ? MOCKUP : ''}
 </section>
 </div>
@@ -111,7 +127,7 @@ ${landing ? MOCKUP : ''}
 <main>
 ${p.body}
 ${faqs}
-${p.body ? `<section class="end"><h2>Ready when you are</h2><p>Open the app, drop in a file and watch the transcript appear. Nothing to install, nothing to sign up for.</p>${cta}</section>` : ''}
+${p.body && !notFound ? `<section class="end"><h2>Ready when you are</h2><p>Open the app, drop in a file and watch the transcript appear. Nothing to install, nothing to sign up for.</p>${cta}</section>` : ''}
 </main>
 <footer>
 <div class="wrap">

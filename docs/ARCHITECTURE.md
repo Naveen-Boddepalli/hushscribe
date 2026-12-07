@@ -8,6 +8,7 @@ Hushscribe has no backend. The build is a folder of static files, and everything
 | --- | --- | --- |
 | `/`, `/transcribe/…`, `/privacy/` | Static landing, language and privacy pages, plus `sitemap.xml` and `robots.txt` | `site/` (a Vite plugin) |
 | `/app/` | The React app | `app/index.html` → `src/main.tsx` |
+| `/404.html` | Shown by the host for any unknown address (open it directly in dev) | `site/` (`NOT_FOUND` in `content.ts`) |
 | `/sw.js` | Service worker that stores the app for offline use | `site/sw.template.js` |
 
 `site/plugin.ts` renders the static pages at build time (and serves them in dev), and writes `sw.js` with the list of files in this build. The service worker's cache name changes whenever any file does, so a new deploy shows the "update available" banner. It's only registered in production builds (`src/lib/offline.ts`).

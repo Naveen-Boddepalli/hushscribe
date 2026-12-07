@@ -50,7 +50,9 @@ export function sitePages(): Plugin {
         const url = (req.url ?? '/').split('?')[0]
         const site = `http://${req.headers.host}`
         const page = allPages().find((p) => p.path === url || p.path === `${url}/`)
-        if (page && page !== NOT_FOUND) {
+        if (page) {
+          // /404.html shows the not-found page in dev, with its real status.
+          if (page === NOT_FOUND) res.statusCode = 404
           res.setHeader('Content-Type', 'text/html; charset=utf-8')
           res.end(renderPage(page, site))
         } else if (url === '/sitemap.xml') {

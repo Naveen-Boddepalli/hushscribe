@@ -322,11 +322,24 @@ export const LANGUAGE_INDEX: Page = {
 export const NOT_FOUND: Page = {
   path: '/404.html',
   title: 'Page not found | Hushscribe',
-  description: 'This page does not exist.',
-  h1: 'Page not found',
-  lede: 'That address doesn’t lead anywhere. The app and everything else are one click away.',
+  description: 'There’s no page at this address.',
+  h1: 'This page is silent',
+  lede: 'We listened, but there’s nothing at this address. The page may have moved, or the link has a typo.',
   cta: 'Open Hushscribe',
-  body: '',
+  body: `
+<section>
+<span class="kicker">Where to next</span>
+<h2>Try one of these</h2>
+<div class="nf-links">
+  <a href="${APP_PATH}"><span class="f-icon">${icon('audio', 18)}</span><span><b>Open the app</b><span>Transcribe audio or video in your browser.</span></span></a>
+  <a href="/mp4-to-srt/"><span class="f-icon">${icon('captions', 18)}</span><span><b>MP4 to SRT</b><span>Turn a video into subtitle files.</span></span></a>
+  <a href="/auto-captions-for-reels/"><span class="f-icon">${icon('video', 18)}</span><span><b>Captions for Reels and Shorts</b><span>Burn styled captions into vertical video.</span></span></a>
+  <a href="/transcribe-audio-offline/"><span class="f-icon">${icon('offline', 18)}</span><span><b>Transcribe audio offline</b><span>Works with the Wi-Fi off after your first visit.</span></span></a>
+  <a href="/transcribe/"><span class="f-icon">${icon('languages', 18)}</span><span><b>Languages</b><span>About 100 languages, detected for you.</span></span></a>
+  <a href="/privacy/"><span class="f-icon">${icon('shield', 18)}</span><span><b>Privacy</b><span>How your files stay on your device.</span></span></a>
+</div>
+<p class="nf-report">Followed a link on this site that should work? <a href="https://github.com/Naveen-Boddepalli/hushscribe/issues/new?title=Broken%20link">Let us know on GitHub</a>.</p>
+</section>`,
 }
 
 export const PRIVACY: Page = {
