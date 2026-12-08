@@ -25,7 +25,8 @@ import { replaceAll, replaceAt } from './lib/find'
 import { checkAll, fixSegments } from './lib/rules'
 import { withDefaults, type CaptionSettings } from './lib/captionStyle'
 import { toAss } from './lib/ass'
-import { downloadBlob, downloadExport, formatClock, stripExt } from './lib/export'
+import { exportFile, formatClock, stripExt } from './lib/export'
+import { saveBlob, type FileKind } from './lib/save'
 import { frameGeometry } from './lib/frame'
 import { defaultTier, detectDevice, LANGUAGES, modelForTask, type DeviceInfo } from './lib/models'
 import { newId } from './lib/segments'
@@ -554,18 +555,26 @@ export default function App() {
   ]
   const shownTab = tabs.some((t) => t.id === tab) ? tab : tabs[0].id
 
-  const exportAs = (kind: ExportKind) => {
+  const exportAs = async (kind: ExportKind) => {
     if (!project) return
-    const base = stripExt(project.name)
+    let file: { blob: Blob; name: string; kind: FileKind }
     if (kind === 'ass') {
       const v = mediaRef.current
       const g = isVideo && v?.videoWidth ? frameGeometry(v.videoWidth, v.videoHeight, captions.framing) : { width: 1920, height: 1080 }
       const text = toAss(project.segments, captions.style, g.width, g.height, shownSpeakers)
-      downloadBlob(new Blob([text], { type: 'text/x-ssa' }), `${base}.ass`)
+      file = { blob: new Blob([text], { type: 'text/x-ssa' }), name: `${stripExt(project.name)}.ass`, kind: { description: 'Styled subtitles', mime: 'text/x-ssa', ext: 'ass' } }
     } else {
-      downloadExport(project.segments, kind, { name: project.name, language: spokenLanguage, duration: project.duration }, rules, shownSpeakers)
+      file = exportFile(project.segments, kind, { name: project.name, language: spokenLanguage, duration: project.duration }, rules, shownSpeakers)
     }
-    toast({ kind: 'ok', title: `Saved ${base}.${kind}`, sub: `${project.segments.length} lines · check your downloads` })
+    const lines = `${project.segments.length} lines`
+    try {
+      const r = await saveBlob(file.blob, file.name, file.kind)
+      if ('cancelled' in r) return
+      toast({ kind: 'ok', title: `Saved ${r.saved}`, sub: r.where === 'file' ? `${lines} · written to the folder you chose` : `${lines} · check your downloads` })
+    } catch (err) {
+      console.error(err)
+      toast({ kind: 'error', title: `Couldn't save ${file.name}`, sub: err instanceof Error ? err.message : String(err) })
+    }
   }
 
   /** Everything the palette can do right now. Built when it opens, so it reads current state. */

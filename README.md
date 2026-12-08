@@ -110,6 +110,8 @@ It's built for recordings you can't or don't want to share: interviews with sour
 | **Word (DOCX)**, **Markdown**, **TXT** | Readable transcripts: one paragraph per speaker turn, with timestamps |
 | **JSON** | Everything, including word timings |
 
+In Chrome and Edge on a computer, a save dialog lets you choose the folder and file name, and remembers the folder next time. Other browsers download the file as usual.
+
 ## Demo
 
 <table>

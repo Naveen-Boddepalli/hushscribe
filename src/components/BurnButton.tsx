@@ -2,7 +2,8 @@ import { Film, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from '../ui/toast'
 import type { CaptionSettings } from '../lib/captionStyle'
-import { downloadBlob, formatClock, stripExt } from '../lib/export'
+import { formatClock, stripExt } from '../lib/export'
+import { chooseDestination, discard, writeTo } from '../lib/save'
 import type { Project, Speaker } from '../lib/types'
 
 type State =
@@ -19,26 +20,36 @@ export function BurnButton({ project, settings, speakers, disabled }: { project:
   const abort = useRef<AbortController | null>(null)
 
   const run = async () => {
+    // Ask where to save first, while the click still counts as a user gesture:
+    // the export takes a while and the browser won't open the dialog after it.
+    const dest = await chooseDestination(`${stripExt(project.name)}-captioned.mp4`, { description: 'MP4 video', mime: 'video/mp4', ext: 'mp4' })
+    if (!dest) return
     setState({ kind: 'working', progress: 0 })
     const ac = new AbortController()
     abort.current = ac
+    let written = false
     try {
       // Loaded on demand: the muxer is only needed for this export.
       const { burnCaptions, canBurn } = await import('../lib/burn')
       if (!(await canBurn())) throw new Error('This browser cannot encode video (no WebCodecs H.264). Try a recent Chrome, Edge or Safari, or export ASS for a video editor.')
       const r = await burnCaptions(project.media, project.segments, settings, (progress) => setState({ kind: 'working', progress }), ac.signal, speakers)
-      if (ac.signal.aborted) return setState({ kind: 'idle' })
-      downloadBlob(r.blob, `${stripExt(project.name)}-captioned.mp4`)
+      if (ac.signal.aborted) {
+        void discard(dest)
+        return setState({ kind: 'idle' })
+      }
+      const saved = await writeTo(dest, r.blob)
+      written = true
       console.info(`Burned captions: ${r.width}×${r.height}, ${(r.ms / 1000).toFixed(1)} s, ${(r.blob.size / 1e6).toFixed(1)} MB`)
       setState({ kind: 'done', seconds: r.ms / 1000, mb: r.blob.size / 1e6 })
       toast({
         kind: 'ok',
-        title: 'Captioned MP4 saved',
+        title: saved.where === 'file' ? `Saved ${saved.saved}` : 'Captioned MP4 saved',
         sub: `Exported in ${formatClock(r.ms / 1000)} · ${(r.blob.size / 1e6).toFixed(1)} MB · no watermark`,
         action: { label: 'Copy credit line', run: copyCredit },
         duration: 9000,
       })
     } catch (err) {
+      if (!written) void discard(dest)
       if (ac.signal.aborted) return setState({ kind: 'idle' })
       console.error(err)
       const message = err instanceof Error ? err.message : String(err)

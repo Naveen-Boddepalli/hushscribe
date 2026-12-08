@@ -60,6 +60,12 @@ The caption preview and the MP4 export are drawn by the same code, so the export
 
 Caption fonts are bundled from Fontsource (`src/lib/fonts.ts`), so export never needs the network.
 
+## Saving exports
+
+`src/lib/save.ts` writes every export. Where the browser has `showSaveFilePicker` (the File System Access API in desktop Chrome and Edge), a save dialog opens with one remembered folder (`id: 'hushscribe-export'`) and the file is written there. Elsewhere, and if the dialog is refused, the file is downloaded with `downloadBlob`. Closing the dialog cancels the export.
+
+The browser only opens the dialog during a click or key press. So the MP4 export asks where to save *before* it renders (`chooseDestination`), writes when rendering finishes (`writeTo`), and removes the empty file if the export is cancelled or fails (`discard`). Transcript and subtitle files are built synchronously, so they go through `saveBlob` in one step.
+
 ## Opening files from outside the app
 
 Once Hushscribe is installed as an app, files can arrive without the drop zone. `src/lib/launch.ts` collects them, and `App.tsx` starts each one as a new transcript when the device check is done and no job is running.

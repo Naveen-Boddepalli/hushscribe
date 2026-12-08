@@ -61,6 +61,7 @@ The service worker that makes the app work offline is only registered in product
 | `npm test` | Unit tests with Vitest |
 | `npm run test:e2e` | Build, then run the offline privacy test in Google Chrome |
 | `npm run test:launch` | Build, then check that shared and "Open with" files open as new transcripts (Google Chrome) |
+| `npm run test:save` | Build, then check exports through the save dialog and the download fallback, MP4 included (Google Chrome) |
 | `npm run bench -- <folder>` | Word error rate and speed for each model, on your own clips |
 | `npm run images` | Regenerate the app icons and the social share image |
 | `npm run media:readme` | Regenerate the README screenshots and GIF (macOS only) |
@@ -101,6 +102,8 @@ npm run lint && npm run build && npm test
 - `BROWSER=firefox` or `BROWSER=webkit` to use Playwright's Firefox or WebKit. Install them first with `npx playwright install firefox webkit`.
 
 **The launch test** (`npm run test:launch`) uses the same browser profile. It posts the clip to the share target the way a phone's share sheet does, then reloads with a stand-in `launchQueue` (Chrome only fills the real one when the operating system launches the installed app). Both files must transcribe. It runs in Chrome only, because Firefox and Safari don't support these manifest features.
+
+**The save test** (`npm run test:save`) replaces `showSaveFilePicker` with a fake that records what the app writes, since Playwright can't click through the system's save dialog. It records a short WebM from the fixture clip in the page, transcribes it, and then checks a transcript export, a closed dialog, the MP4 export and the download fallback.
 
 **The benchmark** (`npm run bench -- <folder>`) takes a folder of clips, each with a reference transcript of the same name (`clip.mp3` and `clip.txt`), and prints the word error rate and speed for each model. Keep audio out of the repository; `test-media/` is ignored by git for local clips.
 

@@ -197,9 +197,23 @@ export function buildExport(segments: Segment[], format: ExportFormat, meta: Exp
   }
 }
 
-export function downloadExport(segments: Segment[], format: ExportFormat, meta: ExportMeta, rules?: SubtitleRules, speakers?: Speaker[]) {
+const DESCRIPTION: Record<ExportFormat, string> = {
+  txt: 'Plain text',
+  srt: 'SubRip subtitles',
+  vtt: 'WebVTT subtitles',
+  md: 'Markdown',
+  json: 'JSON',
+  docx: 'Word document',
+}
+
+/** The file for an export: its contents, name and type (for the save dialog). */
+export function exportFile(segments: Segment[], format: ExportFormat, meta: ExportMeta, rules?: SubtitleRules, speakers?: Speaker[]) {
   const data = buildExport(segments, format, meta, rules, speakers)
-  downloadBlob(new Blob([data], { type: MIME[format] }), `${stripExt(meta.name)}.${format}`)
+  return {
+    blob: new Blob([data], { type: MIME[format] }),
+    name: `${stripExt(meta.name)}.${format}`,
+    kind: { description: DESCRIPTION[format], mime: MIME[format], ext: format },
+  }
 }
 
 export const stripExt = (name: string) => name.replace(/\.[^.]+$/, '')
