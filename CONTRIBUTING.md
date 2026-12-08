@@ -60,6 +60,7 @@ The service worker that makes the app work offline is only registered in product
 | `npm run lint` | Lint with [oxlint](https://oxc.rs/docs/guide/usage/linter) |
 | `npm test` | Unit tests with Vitest |
 | `npm run test:e2e` | Build, then run the offline privacy test in Google Chrome |
+| `npm run test:launch` | Build, then check that shared and "Open with" files open as new transcripts (Google Chrome) |
 | `npm run bench -- <folder>` | Word error rate and speed for each model, on your own clips |
 | `npm run images` | Regenerate the app icons and the social share image |
 | `npm run media:readme` | Regenerate the README screenshots and GIF (macOS only) |
@@ -98,6 +99,8 @@ npm run lint && npm run build && npm test
 
 - `HEADED=1 npm run test:e2e` to watch it.
 - `BROWSER=firefox` or `BROWSER=webkit` to use Playwright's Firefox or WebKit. Install them first with `npx playwright install firefox webkit`.
+
+**The launch test** (`npm run test:launch`) uses the same browser profile. It posts the clip to the share target the way a phone's share sheet does, then reloads with a stand-in `launchQueue` (Chrome only fills the real one when the operating system launches the installed app). Both files must transcribe. It runs in Chrome only, because Firefox and Safari don't support these manifest features.
 
 **The benchmark** (`npm run bench -- <folder>`) takes a folder of clips, each with a reference transcript of the same name (`clip.mp3` and `clip.txt`), and prints the word error rate and speed for each model. Keep audio out of the repository; `test-media/` is ignored by git for local clips.
 

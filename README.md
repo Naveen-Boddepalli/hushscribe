@@ -63,6 +63,7 @@ It's built for recordings you can't or don't want to share: interviews with sour
 - **Custom words**: list names and jargon, and Whisper is prompted to spell them your way.
 - **Translate** any supported language into English.
 - Silence is skipped with **Silero VAD**, and partial results are **saved as they stream in**, so a long file can stop and resume.
+- **Install it as an app** (Chrome, Edge, Android) to use **Open with → Hushscribe** on recordings in Finder or Explorer, or **share** a voice note or video into it from your phone. The file still never leaves the device.
 
 </td>
 <td width="50%" valign="top">

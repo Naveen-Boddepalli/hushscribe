@@ -24,6 +24,7 @@
     "test": "vitest run",
     "images": "node scripts/make-images.mjs",
     "test:e2e": "npm run build && node e2e/offline.mjs",
+    "test:launch": "npm run build && node e2e/launch.mjs",
     "bench": "npm run build && node e2e/bench.mjs",
     "media:readme": "node scripts/readme-media.mjs"
   },

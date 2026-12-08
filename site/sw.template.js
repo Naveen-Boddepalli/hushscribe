@@ -71,9 +71,41 @@ async function page(req, url) {
   }
 }
 
+// Share target (see share_target in manifest.webmanifest): the system share
+// sheet POSTs the file here. Park it in a cache on this device and send the app
+// to /app/?shared, which picks it up (src/lib/launch.ts). Nothing goes to a server.
+const SHARE_CACHE = 'hushscribe-share'
+const SHARE_KEY = '/app/shared-file'
+
+async function receiveShare(req) {
+  try {
+    const form = await req.formData()
+    const file = form.getAll('media').find((f) => f instanceof File && f.size > 0)
+    if (!file) return Response.redirect('/app/', 303)
+    const cache = await caches.open(SHARE_CACHE)
+    await cache.put(
+      SHARE_KEY,
+      new Response(file, {
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name || 'Shared recording'),
+        },
+      }),
+    )
+    return Response.redirect('/app/?shared', 303)
+  } catch (err) {
+    console.warn('Share failed:', err)
+    return Response.redirect('/app/?shared=failed', 303)
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request
   const url = new URL(req.url)
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname === '/app/share-target') {
+    event.respondWith(receiveShare(req))
+    return
+  }
   if (req.method !== 'GET' || url.origin !== self.location.origin) return
   if (req.mode === 'navigate') {
     event.respondWith(page(req, url))

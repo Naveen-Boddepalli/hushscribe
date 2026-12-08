@@ -19,6 +19,7 @@ import { useKaraoke } from './components/useKaraoke'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
 import { History, mergeWithNext, moveBy, remove, setText, setTimes, splitAt } from './lib/edit'
+import { onLaunch } from './lib/launch'
 import { computePeaks } from './lib/peaks'
 import { replaceAll, replaceAt } from './lib/find'
 import { checkAll, fixSegments } from './lib/rules'
@@ -201,6 +202,36 @@ export default function App() {
     refreshList()
     void runJob(p)
   }
+
+  // Files opened with Hushscribe from the file manager, or shared to it. They
+  // can arrive before the device check finishes or while a job runs, so they
+  // wait here until a new transcript can start.
+  const [incoming, setIncoming] = useState<File | null>(null)
+  const opened = useRef<File | null>(null)
+  const toldWaiting = useRef<File | null>(null)
+  // The latest handleFile, so the effect below needn't re-run on every render.
+  const startFile = useRef(handleFile)
+  useEffect(() => {
+    startFile.current = handleFile
+  })
+  useEffect(
+    () =>
+      onLaunch((a) => {
+        if ('error' in a) toast({ kind: 'error', title: "Couldn't open that file", sub: a.error })
+        else setIncoming(a.file)
+      }),
+    [],
+  )
+  useEffect(() => {
+    if (!incoming || incoming === opened.current || !device || !tier) return
+    if (busy) {
+      if (toldWaiting.current !== incoming) toast({ kind: 'info', title: `${incoming.name} is next`, sub: 'It starts when the current transcript finishes.' })
+      toldWaiting.current = incoming
+      return
+    }
+    opened.current = incoming
+    void startFile.current(incoming)
+  }, [incoming, device, tier, busy])
 
   /** A new project with the same recording, translated into English. */
   const makeEnglishVersion = async () => {

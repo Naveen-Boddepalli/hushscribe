@@ -60,6 +60,15 @@ The caption preview and the MP4 export are drawn by the same code, so the export
 
 Caption fonts are bundled from Fontsource (`src/lib/fonts.ts`), so export never needs the network.
 
+## Opening files from outside the app
+
+Once Hushscribe is installed as an app, files can arrive without the drop zone. `src/lib/launch.ts` collects them, and `App.tsx` starts each one as a new transcript when the device check is done and no job is running.
+
+- **Open with.** `file_handlers` in `public/manifest.webmanifest` lists the audio and video types. When the operating system opens a file with Hushscribe, Chrome hands it over through `window.launchQueue`. `launch_handler` is `focus-existing`, so an open window takes the file instead of a second window starting.
+- **Share sheet.** `share_target` makes the system share sheet POST the file to `/app/share-target`. There's no server behind that address: the service worker answers it, puts the file in the `hushscribe-share` cache and redirects to `/app/?shared`. The app reads the file, deletes it from the cache and removes `?shared` from the address.
+
+Both are Chromium features (desktop Chrome and Edge for Open with, Android for sharing). Other browsers ignore them. `e2e/launch.mjs` tests both.
+
 ## Where data lives
 
 | What | Where |
@@ -68,6 +77,7 @@ Caption fonts are bundled from Fontsource (`src/lib/fonts.ts`), so export never 
 | Preferences (model, language, custom words, theme, caption presets) | `localStorage`, keys starting with `hushscribe.` |
 | Speech and speaker models | Transformers.js's Cache Storage, filled from Hugging Face on first use |
 | The app's own files | The service worker's cache |
+| A file shared from the share sheet, until the app opens it | Cache Storage, `hushscribe-share` |
 
 Nothing is sent anywhere. The offline test (`e2e/offline.mjs`) checks this in CI: it transcribes once online, then stops the server, cuts the network, reloads and transcribes again, and fails if any request tries to leave the device.
 
