@@ -24,6 +24,7 @@ const GROUPS: [string, [string[], string][]][] = [
       [['⌫'], 'At the start of a line: join it to the one above'],
       [['Del'], 'At the end of a line: join the next one'],
       [['Esc'], 'Cancel the edit to this line'],
+      [[shift, MOD, 'X'], 'Cut the selected words from the video (the whole line with nothing selected); again to put them back'],
     ],
   ],
   [

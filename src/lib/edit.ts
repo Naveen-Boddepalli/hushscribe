@@ -135,28 +135,32 @@ export function moveBy(segs: Segment[], id: string, delta: number, duration = In
 }
 
 /** Bounded undo/redo stacks of whole segment lists (they're immutable, so this is cheap). */
-export class History {
-  private past: Segment[][] = []
-  private future: Segment[][] = []
+export class History<T = Segment[]> {
+  private past: T[] = []
+  private future: T[] = []
   private limit: number
-  constructor(limit = 200) {
+  private same: (a: T, b: T) => boolean
+  /** `same` tells a repeated push of one state from a new one (identity by default). */
+  constructor(limit = 200, same: (a: T, b: T) => boolean = Object.is) {
     this.limit = limit
+    this.same = same
   }
 
   /** Record the state before an edit. */
-  push(before: Segment[]) {
-    if (this.past[this.past.length - 1] === before) return
+  push(before: T) {
+    const last = this.past[this.past.length - 1]
+    if (last !== undefined && this.same(last, before)) return
     this.past.push(before)
     if (this.past.length > this.limit) this.past.shift()
     this.future = []
   }
-  undo(current: Segment[]): Segment[] | null {
+  undo(current: T): T | null {
     const prev = this.past.pop()
     if (!prev) return null
     this.future.push(current)
     return prev
   }
-  redo(current: Segment[]): Segment[] | null {
+  redo(current: T): T | null {
     const next = this.future.pop()
     if (!next) return null
     this.past.push(current)

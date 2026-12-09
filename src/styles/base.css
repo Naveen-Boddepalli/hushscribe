@@ -237,6 +237,9 @@ kbd {
 .mi-text { display: flex; flex-direction: column; min-width: 0; }
 .mi-sub { font-size: 12px; color: var(--text-3); font-weight: 450; white-space: normal; }
 .mi-ext { margin-left: auto; font: 600 10.5px/1 var(--mono); color: var(--text-3); padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px; }
+.menu-check { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: var(--r-sm, 8px); cursor: pointer; font-size: var(--fs-sm); max-width: 320px; }
+.menu-check:hover { background: var(--surface-2); }
+.menu-check input { margin-top: 3px; }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 6px 4px; }
 
 /* ---------- Toasts ---------- */

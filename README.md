@@ -73,6 +73,7 @@ It's built for recordings you can't or don't want to share: interviews with sour
 - **Waveform timeline**: drag a line's edges to retime it (they snap to words) or drag the line to move it. Keyboard nudging works too.
 - **Find and replace**, and a **karaoke highlight** of the word being spoken.
 - **Media keys and the lock screen** control playback. Previous and next jump between lines, and the line being spoken shows under the title.
+- **Edit the recording by editing the text.** Select words and press ⌘/Ctrl+Shift+X, or click the scissors on a line, to cut them out. The pause after them goes too. Playback jumps over cuts, and "Shorten pauses" trims every silence over a second. The MP4 and subtitle exports leave the cut parts out, and you can export the edited video or audio on its own. Your transcript is never changed, so anything cut can be put back.
 - **Summary, key points and chapters**, made on your device. Chapters land where the topic changes, ready to paste into a YouTube description. Chrome's built-in model writes the summary where available, otherwise a small model runs on your graphics card. With neither, you still get chapters named by their keywords.
 - **Subtitle rules**: line length, lines per subtitle, reading speed and time on screen are checked, and **fixed in one click**.
 
@@ -109,8 +110,11 @@ It's built for recordings you can't or don't want to share: interviews with sour
 | **SRT**, **VTT** | Video players, YouTube, the web. VTT keeps speakers as voice tags |
 | **ASS** | Styled subtitles for Premiere, DaVinci Resolve, Aegisub and VLC, with the word highlight and speaker colours |
 | **MP4** | Captions burned into the picture, encoded with your device's hardware video encoder |
+| **Edited MP4**, **M4A** | The video or audio with the cut parts left out, sound trimmed to the sample with a short fade at each join |
 | **Word (DOCX)**, **Markdown**, **TXT** | Readable transcripts: one paragraph per speaker turn, with timestamps |
 | **JSON** | Everything, including word timings |
+
+Once something is cut, subtitles and documents follow the edited version, so they line up with the edited video. Untick "Leave out the cut parts" in the Export menu to time them to the original.
 
 In Chrome and Edge on a computer, a save dialog lets you choose the folder and file name, and remembers the folder next time. Other browsers download the file as usual.
 

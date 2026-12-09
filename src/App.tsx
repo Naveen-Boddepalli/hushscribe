@@ -1,4 +1,4 @@
-import { ArrowDown, AudioLines, Braces, Captions, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Monitor, Moon, Palette, Pause, Play, Plus, Redo2, Search, Sparkles, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
+import { ArrowDown, AudioLines, Braces, Captions, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Monitor, Moon, Palette, Pause, Play, Plus, Redo2, RotateCcw, Scissors, Search, Sparkles, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { BURN_EVENT, BurnButton } from './components/BurnButton'
@@ -16,6 +16,9 @@ import { StartScreen } from './components/StartScreen'
 import { Timeline } from './components/Timeline'
 import { TranscriptEditor, type EditorActions } from './components/TranscriptEditor'
 import { useKaraoke } from './components/useKaraoke'
+import { useSkipCuts } from './components/useSkipCuts'
+import { cutSegments, editedDuration, normalizeCuts, pauseCuts, toggleCut, totalCut, type Cut } from './lib/cuts'
+import type { RenderMode } from './lib/burn'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
 import { History, mergeWithNext, moveBy, remove, setText, setTimes, splitAt } from './lib/edit'
@@ -47,6 +50,14 @@ import { toast } from './ui/toast'
 const transcriber = new Transcriber()
 const diarizer = new Diarizer()
 const NO_SEGMENTS: Segment[] = []
+const NO_CUTS: Cut[] = []
+
+/** What undo and redo restore: the transcript and what's cut from the recording. */
+interface Snapshot {
+  segments: Segment[]
+  cuts: Cut[]
+}
+const snapshotOf = (p: Project): Snapshot => ({ segments: p.segments, cuts: p.cuts ?? NO_CUTS })
 const storedSetting = (key: string) => localStorage.getItem(`hushscribe.${key}`)
 const storeSetting = (key: string, v: string) => localStorage.setItem(`hushscribe.${key}`, v)
 
@@ -76,6 +87,10 @@ export default function App() {
   const [project, setProject] = useState<Project | null>(null)
   const [job, setJob] = useState<Job>({ phase: 'idle', projectId: null })
   const [currentTime, setCurrentTime] = useState(0)
+  /** Play the edited version, jumping over cut parts. */
+  const [skipCuts, setSkipCuts] = useState(true)
+  /** Subtitle and document exports leave out the cut parts. */
+  const [matchEdited, setMatchEdited] = useState(true)
   const [follow, setFollow] = useState(true)
   const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   const editorRef = useRef<HTMLDivElement>(null)
@@ -327,7 +342,7 @@ export default function App() {
   }
 
   // Every transcript edit goes through `edit` so it can be undone.
-  const history = useRef(new History())
+  const history = useRef(new History<Snapshot>(200, (a, b) => a.segments === b.segments && a.cuts === b.cuts))
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
   const syncHistory = useCallback(() => {
@@ -342,26 +357,38 @@ export default function App() {
         if (!cur) return cur
         const next = fn(cur.segments)
         if (next === cur.segments) return cur
-        history.current.push(cur.segments)
+        history.current.push(snapshotOf(cur))
         return { ...cur, segments: next, updatedAt: Date.now() }
       })
     },
     [],
   )
+  /** Change what's cut from the recording, undoably. */
+  const editCuts = useCallback((fn: (cuts: Cut[], cur: Project) => Cut[]) => {
+    setProject((cur) => {
+      if (!cur) return cur
+      const before = cur.cuts ?? NO_CUTS
+      const next = fn(before, cur)
+      if (next === before || JSON.stringify(next) === JSON.stringify(before)) return cur
+      history.current.push(snapshotOf(cur))
+      return { ...cur, cuts: next, updatedAt: Date.now() }
+    })
+  }, [])
   // Refresh Undo/Redo once an edit has landed. React may run the updater above later
   // than this call (always, for edits made outside a click, such as from ⌘K or after an await).
   const segmentsNow = project?.segments
+  const cutsNow = project?.cuts
   useEffect(() => {
     syncHistory()
-  }, [segmentsNow, syncHistory])
+  }, [segmentsNow, cutsNow, syncHistory])
 
   const undoRedo = useCallback(
     (dir: 'undo' | 'redo') => {
       const cur = latest.current
       if (!cur) return
-      const segs = dir === 'undo' ? history.current.undo(cur.segments) : history.current.redo(cur.segments)
-      if (!segs) return
-      const next = { ...cur, segments: segs, updatedAt: Date.now() }
+      const snap = dir === 'undo' ? history.current.undo(snapshotOf(cur)) : history.current.redo(snapshotOf(cur))
+      if (!snap) return
+      const next = { ...cur, segments: snap.segments, cuts: snap.cuts, updatedAt: Date.now() }
       latest.current = next
       setProject(next)
       syncHistory()
@@ -470,8 +497,15 @@ export default function App() {
         }
         edit((segs) => setSpeaker(segs, id, target))
       },
+      onCut: (id, text, from, to) => {
+        edit((segs) => setText(segs, id, text))
+        editCuts((cuts, cur) => {
+          const i = cur.segments.findIndex((x) => x.id === id)
+          return i < 0 ? cuts : toggleCut(cuts, cur.segments, i, from, to, cur.duration)
+        })
+      },
     }),
-    [seek, edit, undoRedo],
+    [seek, edit, editCuts, undoRedo],
   )
 
   const mediaUrl = useMemo(() => (project ? URL.createObjectURL(project.media) : null), [project?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -596,6 +630,20 @@ export default function App() {
   const activeText = useMemo(() => project?.segments.find((s) => s.id === activeId)?.text ?? null, [project?.segments, activeId])
   useEffect(() => showLine(activeText), [activeText, mediaUrl, projectName])
   const isVideo = project?.mediaType.startsWith('video') ?? false
+  const cuts = project?.cuts ?? NO_CUTS
+  const cutSeconds = useMemo(() => totalCut(cuts), [cuts])
+  useSkipCuts(mediaRef, cuts, skipCuts)
+  const shortenPauses = () => {
+    if (!project) return
+    const add = pauseCuts(project.segments, project.duration)
+    const next = normalizeCuts([...cuts, ...add], project.duration)
+    const saved = totalCut(next) - cutSeconds
+    if (saved < 0.05) return toast({ title: 'No long pauses to shorten', sub: 'Every pause is already under a second.' })
+    editCuts(() => next)
+    toast({ kind: 'ok', title: `Shortened ${add.length} pause${add.length === 1 ? '' : 's'}`, sub: `${saved.toFixed(1)} s shorter · ${MOD}Z undoes it` })
+  }
+  const restoreCuts = () => editCuts(() => NO_CUTS)
+  const renderEdited = (mode: RenderMode) => window.dispatchEvent(new CustomEvent(BURN_EVENT, { detail: mode }))
   const resumable = project && !project.complete && !busy && project.processedSeconds < project.duration
   const spokenLanguage = project?.language === 'auto' ? project.detectedLanguage : project?.language
   const canTranslate = !!project && project.complete && !busy && project.task !== 'translate' && !project.translatedFrom && !!spokenLanguage && spokenLanguage !== 'en'
@@ -627,15 +675,18 @@ export default function App() {
   const exportAs = async (kind: ExportKind) => {
     if (!project) return
     let file: { blob: Blob; name: string; kind: FileKind }
+    const edited = matchEdited && cuts.length > 0
+    const segments = edited ? cutSegments(project.segments, cuts) : project.segments
+    const duration = edited ? editedDuration(cuts, project.duration) : project.duration
     if (kind === 'ass') {
       const v = mediaRef.current
       const g = isVideo && v?.videoWidth ? frameGeometry(v.videoWidth, v.videoHeight, captions.framing) : { width: 1920, height: 1080 }
-      const text = toAss(project.segments, captions.style, g.width, g.height, shownSpeakers)
+      const text = toAss(segments, captions.style, g.width, g.height, shownSpeakers)
       file = { blob: new Blob([text], { type: 'text/x-ssa' }), name: `${stripExt(project.name)}.ass`, kind: { description: 'Styled subtitles', mime: 'text/x-ssa', ext: 'ass' } }
     } else {
-      file = exportFile(project.segments, kind, { name: project.name, language: spokenLanguage, duration: project.duration }, rules, shownSpeakers)
+      file = exportFile(segments, kind, { name: project.name, language: spokenLanguage, duration }, rules, shownSpeakers)
     }
-    const lines = `${project.segments.length} lines`
+    const lines = `${segments.length} lines${edited ? ', edited version' : ''}`
     try {
       const r = await saveBlob(file.blob, file.name, file.kind)
       if ('cancelled' in r) return
@@ -670,6 +721,9 @@ export default function App() {
         hasLines && issues.size > 0 && !busy && { id: 'fix', label: `Fix ${issues.size} hard-to-read line${issues.size === 1 ? '' : 's'}`, icon: Wand2, keywords: 'rules subtitles', run: () => edit((segs) => fixSegments(segs, rules, project.duration)) },
         issues.size > 0 && { id: 'next-issue', label: 'Next line to check', icon: ArrowDown, keywords: 'rules issue', run: () => (setTab('rules'), nextIssue()) },
         hasLines && !busy && { id: 'speakers', label: shownSpeakers.length ? 'Find speakers again' : 'Find speakers', icon: Users, keywords: 'diarize who', run: () => (setTab('speakers'), void findSpeakers()) },
+        hasLines && !busy && { id: 'pauses', label: 'Shorten long pauses', icon: Scissors, keywords: 'cut silence trim edit video', run: shortenPauses },
+        cuts.length > 0 && !busy && { id: 'restore-cuts', label: 'Put back everything cut', icon: RotateCcw, keywords: 'restore uncut', run: restoreCuts },
+        cuts.length > 0 && { id: 'skip-cuts', label: skipCuts ? 'Play cut parts too' : 'Skip cut parts while playing', icon: Scissors, run: () => setSkipCuts((v) => !v) },
         { id: 'follow', label: follow ? 'Stop following playback' : 'Follow playback', icon: Eye, keywords: 'scroll', run: () => setFollow((f) => !f) },
       ])
       if (hasLines)
@@ -681,13 +735,15 @@ export default function App() {
           { id: 'x-md', label: 'Export Markdown (.md)', icon: Hash, run: () => exportAs('md') },
           { id: 'x-txt', label: 'Export plain text (.txt)', icon: FileText, run: () => exportAs('txt') },
           { id: 'x-json', label: 'Export JSON with word timings (.json)', icon: Braces, run: () => exportAs('json') },
+          cuts.length > 0 && !busy && isVideo && { id: 'x-cut-video', label: 'Export edited video without captions (.mp4)', icon: Film, keywords: 'cut', run: () => renderEdited('video') },
+          cuts.length > 0 && !busy && { id: 'x-cut-audio', label: 'Export edited audio (.m4a)', icon: AudioLines, keywords: 'cut sound', run: () => renderEdited('audio') },
         ])
       add(
         'Go to',
         tabs.map((t) => ({
           id: `tab-${t.id}`,
           label: `${t.id[0].toUpperCase()}${t.id.slice(1)} panel`,
-          icon: t.id === 'captions' ? Captions : t.id === 'speakers' ? Users : ListChecks,
+          icon: t.id === 'captions' ? Captions : t.id === 'speakers' ? Users : t.id === 'summary' ? Sparkles : ListChecks,
           run: () => setTab(t.id),
         })),
       )
@@ -786,8 +842,12 @@ export default function App() {
                   <Search />
                 </button>
                 <span className="tb-sep" />
-                <ExportMenu disabled={project.segments.length === 0} onExport={exportAs} />
-                {isVideo && <BurnButton project={project} settings={captions} speakers={shownSpeakers} disabled={busy} />}
+                <ExportMenu
+                  disabled={project.segments.length === 0}
+                  onExport={exportAs}
+                  edited={cuts.length && !busy ? { count: cuts.length, seconds: cutSeconds, match: matchEdited, onMatch: setMatchEdited, isVideo, onMedia: renderEdited } : undefined}
+                />
+                <BurnButton project={project} settings={captions} speakers={shownSpeakers} cuts={cuts} isVideo={isVideo} disabled={busy} />
               </div>
             </header>
 
@@ -899,6 +959,7 @@ export default function App() {
               onSeek={seekOnly}
               onRetime={retime}
               colorOf={segColor}
+              cuts={cuts}
             />
             <div className="editor" ref={editorRef}>
               {findOpen && (
@@ -907,8 +968,24 @@ export default function App() {
               <div className="editor-head">
                 <span>Transcript</span>
                 <span className="grow" />
-                <span className="faint" data-tip="Enter splits a line at the cursor · Backspace at the start joins it to the line above">
-                  Editing tips
+                {cuts.length > 0 ? (
+                  <span className="cut-summary" title={`Edited version: ${formatClock(editedDuration(cuts, project.duration))}`}>
+                    <Scissors /> {cuts.length} cut{cuts.length === 1 ? '' : 's'}, {seconds(cutSeconds)} shorter
+                    <label className="check" title="Jump over cut parts while playing">
+                      <input type="checkbox" checked={skipCuts} onChange={(e) => setSkipCuts(e.target.checked)} /> Skip
+                    </label>
+                    <button className="ghost icon sm" onClick={restoreCuts} disabled={busy} title="Put every cut part back" aria-label="Put all back">
+                      <RotateCcw />
+                    </button>
+                  </span>
+                ) : null}
+                {project.segments.length > 0 && !busy && (
+                  <button className="ghost sm" onClick={shortenPauses} title="Cut every pause over a second down to 0.4 s, including silence at the start and end">
+                    <Scissors /> Shorten pauses
+                  </button>
+                )}
+                <span className="faint" data-tip={`Enter splits a line at the cursor · Backspace at the start joins it to the line above · select words and press ${MOD}⇧X to cut them from the video`}>
+                  Tips
                 </span>
                 <label className="check">
                   <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow playback
@@ -937,6 +1014,7 @@ export default function App() {
                   issues={issues}
                   speakers={shownSpeakers}
                   live={job.phase === 'transcribing' && job.projectId === project.id}
+                  cuts={cuts}
                 />
               )}
             </div>
@@ -946,6 +1024,9 @@ export default function App() {
     </div>
   )
 }
+
+/** A length for people: seconds under a minute, else m:ss. */
+const seconds = (s: number) => (s < 59.95 ? `${s.toFixed(1)} s` : formatClock(s))
 
 const languageName = (code?: string) =>
   code ? (LANGUAGES.find(([c]) => c === code)?.[1] ?? new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code) : null

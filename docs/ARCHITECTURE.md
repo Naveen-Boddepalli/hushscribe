@@ -58,6 +58,15 @@ The worker only runs the models; the window, clustering and assignment maths is 
 2. **Opus-MT** in `src/workers/translate.worker.ts` (Transformers.js, WASM, 8-bit, batches of 8 lines). `opusRoute` uses a direct model when one exists, otherwise two models through English. Multi-target models get the sentence-initial `>>id<<` token they need (Chinese, Arabic, and Portuguese through the Romance model).
 3. Otherwise the language is listed but can't be started, and the dialog says why.
 
+## Editing by text
+
+Cutting changes the recording, not the transcript. `Project.cuts` holds sorted, merged time ranges (`src/lib/cuts.ts`). Every line keeps its words, so a cut can be put back, and undo and redo cover cuts and text together (`History` stores both).
+
+- **Choosing what to cut.** `toggleCut` maps the selected characters of a line to its words with `wordOffsets`. Cutting a word takes it from its start to the next word's start, so the pause after it goes too. Cutting to the end of a line runs to the next line's start. When every chosen word is already cut, the same action puts it back. `pauseCuts` trims every pause over a second down to 0.4 s, using word timings.
+- **Showing it.** Cut words get a strike-through with the CSS Custom Highlight API (`::highlight(cut)`), like the karaoke word, so the editable text stays plain. Fully cut lines get a class, and the timeline shades cut ranges.
+- **Playing it.** `useSkipCuts` checks every animation frame while playing and jumps to the end of a cut it plays into. A cut you seek into on purpose plays.
+- **Exporting it.** `cutSegments` drops cut words, leaves out lines that are entirely cut, and moves every time to the edited timeline (`toEdited`). Subtitles, documents and burned captions use it. `renderMedia` (`src/lib/burn.ts`) uses Mediabunny's `process` hooks. Frames inside a cut are dropped and the rest are re-stamped. Audio samples are trimmed to the frame with `keptSlices` and `AudioSample.trim`, with a 4 ms fade at each join so it doesn't click. The same function renders the captioned MP4, the edited video without captions, and edited audio as M4A (AAC, or Opus where there's no AAC encoder). Without cuts, a video's audio is still copied through untouched.
+
 ## Summary and chapters
 
 The Summary tab (`SummaryPanel.tsx`) calls `summarize` in `src/lib/summarize.ts`. The result is stored on the project as `summary` and is copied, renamed or saved as Markdown from there.
@@ -76,7 +85,7 @@ The caption preview and the MP4 export are drawn by the same code, so the export
 - `buildCues` (`src/lib/cues.ts`) splits lines into on-screen captions of 1 to 5 words.
 - `layoutCaption` and `drawCaption` (`src/lib/captions.ts`) draw a caption, with the word highlight, onto any 2D canvas.
 
-`CaptionStage.tsx` calls these on a canvas over the `<video>` for the live preview. `burnCaptions` (`src/lib/burn.ts`) calls them on an `OffscreenCanvas` for every frame and encodes the result with WebCodecs and Mediabunny. `canBurn` checks for an H.264 encoder first; if there isn't one, the app offers the ASS subtitle export instead. Mediabunny and `burn.ts` are imported only when needed, to keep the first load small.
+`CaptionStage.tsx` calls these on a canvas over the `<video>` for the live preview. `renderMedia` (`src/lib/burn.ts`) calls them on an `OffscreenCanvas` for every frame and encodes the result with WebCodecs and Mediabunny. `canBurn` checks for an H.264 encoder first; if there isn't one, the app offers the ASS subtitle export instead. Mediabunny and `burn.ts` are imported only when needed, to keep the first load small.
 
 Caption fonts are bundled from Fontsource (`src/lib/fonts.ts`), so export never needs the network.
 

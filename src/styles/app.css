@@ -388,6 +388,19 @@ select.spk-mini { margin-left: 0; font-weight: 550; font-size: 12px; max-width: 
 }
 
 ::highlight(karaoke) { background-color: color-mix(in srgb, var(--accent) 38%, transparent); color: var(--text); }
+::highlight(cut) { text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--err); color: var(--text-3); }
+.seg.cut .text { text-decoration: line-through 2px var(--err); color: var(--text-3); }
+.seg.cut .ts { opacity: 0.5; }
+.seg-tools button.on { color: var(--err); }
+.editor-head { flex-wrap: wrap; row-gap: 6px; }
+.editor-head > * { white-space: nowrap; }
+.cut-summary { display: inline-flex; align-items: center; gap: 8px; padding: 0 2px 0 8px; height: 26px; border-radius: 999px; color: var(--text-2); background: var(--err-soft); }
+.cut-summary > svg { width: 13px; height: 13px; color: var(--err); }
+.cut-summary .check { font-size: 12px; gap: 5px; }
+.editor-head button svg { width: 13px; height: 13px; }
+.editor-head button.sm { height: 24px; padding: 0 8px; font-size: 12px; gap: 5px; }
+.editor-head button.icon.sm { width: 24px; padding: 0; }
+.tl-cut { position: absolute; top: 0; bottom: 0; z-index: 2; pointer-events: none; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--err) 26%, transparent) 0 4px, color-mix(in srgb, var(--err) 10%, transparent) 4px 8px); border-inline: 1px solid color-mix(in srgb, var(--err) 55%, transparent); }
 ::highlight(find) { background-color: color-mix(in srgb, var(--warn) 30%, transparent); }
 ::highlight(find-current) { background-color: var(--warn); color: #000; }
 

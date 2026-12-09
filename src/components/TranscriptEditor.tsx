@@ -1,6 +1,8 @@
-import { Merge, Trash2 } from 'lucide-react'
+import { Merge, Scissors, Trash2 } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { isCut, lineCut, type Cut } from '../lib/cuts'
 import { formatClock } from '../lib/export'
+import { wordOffsets } from '../lib/find'
 import { newId } from '../lib/segments'
 import type { Issue } from '../lib/rules'
 import { speakerColor, turnStart } from '../lib/speakers'
@@ -19,6 +21,11 @@ export interface EditorActions {
   onUndo: () => void
   /** Give a line to a speaker; 'new' adds a speaker. */
   onSpeaker: (id: string, speaker: string) => void
+  /**
+   * Commit `text`, then cut the words overlapping characters [from, to) from the
+   * video (the whole line without a range), or put them back if already cut.
+   */
+  onCut: (id: string, text: string, from?: number, to?: number) => void
 }
 
 interface Props {
@@ -30,12 +37,42 @@ interface Props {
   speakers?: Speaker[]
   /** Lines are streaming in: animate new rows as they arrive. */
   live?: boolean
+  /** Parts of the recording left out of the edited version. */
+  cuts?: Cut[]
 }
+
+const NO_CUTS: Cut[] = []
+
+// Cut words are struck through with the CSS Custom Highlight API, like the
+// karaoke word, so the editable text stays plain.
+const highlights = (globalThis.CSS as { highlights?: Map<string, unknown> } | undefined)?.highlights
+const HighlightCtor = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight
 
 type Focus = { id: string; offset: number }
 
-export function TranscriptEditor({ segments, activeId, follow, actions, issues, speakers, live }: Props) {
+export function TranscriptEditor({ segments, activeId, follow, actions, issues, speakers, live, cuts = NO_CUTS }: Props) {
   const listRef = useRef<HTMLOListElement>(null)
+
+  // Strike through the cut words of partly cut lines (whole lines are styled by class).
+  useEffect(() => {
+    if (!highlights || !HighlightCtor) return
+    if (!cuts.length) return void highlights.delete('cut')
+    const ranges: Range[] = []
+    for (const s of segments) {
+      if (!s.words?.length || lineCut(cuts, s) !== 'some') continue
+      const node = listRef.current?.querySelector(`[data-id="${s.id}"] .text`)?.firstChild
+      if (node?.nodeType !== Node.TEXT_NODE || node.textContent !== s.text) continue
+      for (const o of wordOffsets(s.text, s.words)) {
+        if (!isCut(cuts, o.word.start, o.word.end)) continue
+        const r = document.createRange()
+        r.setStart(node, o.from)
+        r.setEnd(node, o.to)
+        ranges.push(r)
+      }
+    }
+    highlights.set('cut', new HighlightCtor(...ranges))
+    return () => void highlights.delete('cut')
+  }, [segments, cuts])
   const pendingFocus = useRef<Focus | null>(null)
   const setFocus = useCallback((f: Focus) => void (pendingFocus.current = f), [])
 
@@ -70,6 +107,7 @@ export function TranscriptEditor({ segments, activeId, follow, actions, issues, 
           actions={actions}
           setFocus={setFocus}
           speakers={speakers}
+          cut={cuts.length ? lineCut(cuts, s) : 'none'}
         />
       ))}
     </ol>
@@ -85,6 +123,7 @@ const Row = memo(function Row({
   actions,
   setFocus,
   speakers,
+  cut,
 }: {
   segment: Segment
   prev?: Segment
@@ -95,6 +134,7 @@ const Row = memo(function Row({
   actions: EditorActions
   setFocus: (f: Focus) => void
   speakers?: Speaker[]
+  cut: 'none' | 'some' | 'all'
 }) {
   const id = segment.id
   const hasSpeakers = !!speakers?.length
@@ -120,7 +160,7 @@ const Row = memo(function Row({
   )
   return (
     <li
-      className={`seg${active ? ' active' : ''}${issue ? ' has-issue' : ''}${turn ? ' turn' : ''}`}
+      className={`seg${active ? ' active' : ''}${issue ? ' has-issue' : ''}${turn ? ' turn' : ''}${cut === 'all' ? ' cut' : ''}`}
       data-id={id}
       style={color ? ({ '--spk': color } as React.CSSProperties) : undefined}
     >
@@ -174,6 +214,11 @@ const Row = memo(function Row({
             e.preventDefault()
             actions.onMergeNext(id, text)
             setFocus({ id, offset: normText(text).length })
+          } else if (mod && e.shiftKey && e.key.toLowerCase() === 'x') {
+            // Cut the selected words from the video (the whole line with no selection).
+            e.preventDefault()
+            const [from, to] = selectionIn(el) ?? []
+            actions.onCut(id, text, from, to)
           } else if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey && text === segment.text) {
             // Nothing typed here yet: undo the last transcript edit instead.
             e.preventDefault()
@@ -191,6 +236,20 @@ const Row = memo(function Row({
             <Merge />
           </button>
         )}
+        <button
+          className={cut !== 'none' ? 'on' : undefined}
+          // Keep the selection in the line: it says which words to cut.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            const el = e.currentTarget.closest('.seg')?.querySelector<HTMLElement>('.text')
+            const [from, to] = (el && selectionIn(el)) ?? []
+            actions.onCut(id, el?.textContent ?? segment.text, from, to)
+          }}
+          title={`${cut === 'all' ? 'Put this line back in the video' : 'Cut the selected words from the video, or the whole line'} (${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+'}⇧X)`}
+          aria-label={cut === 'all' ? 'Put line back' : 'Cut from video'}
+        >
+          <Scissors />
+        </button>
         <button className="danger" onClick={() => actions.onDelete(id)} title="Delete this line" aria-label="Delete line">
           <Trash2 />
         </button>
@@ -202,6 +261,18 @@ const Row = memo(function Row({
 const normText = (t: string) => t.replace(/\s+/g, ' ').trim()
 /** Caret offset in the raw text → offset in the whitespace-normalised text. */
 const normOffset = (t: string, caret: number) => t.slice(0, caret).replace(/\s+/g, ' ').trimStart().length
+
+/** The selected characters inside `el`, or null when nothing in it is selected. */
+function selectionIn(el: HTMLElement): [number, number] | null {
+  const sel = window.getSelection()
+  if (!sel || !sel.rangeCount || sel.isCollapsed || !el.contains(sel.anchorNode) || !el.contains(sel.focusNode)) return null
+  const r = sel.getRangeAt(0)
+  const pre = r.cloneRange()
+  pre.selectNodeContents(el)
+  pre.setEnd(r.startContainer, r.startOffset)
+  const from = pre.toString().length
+  return [from, from + r.toString().length]
+}
 
 function getCaret(el: HTMLElement): number {
   const sel = window.getSelection()

@@ -1,4 +1,6 @@
-import { Braces, Captions, ChevronDown, Download, FileText, FileType2, Hash, Palette } from 'lucide-react'
+import { AudioLines, Braces, Captions, ChevronDown, Download, FileText, FileType2, Film, Hash, Palette } from 'lucide-react'
+import type { RenderMode } from '../lib/burn'
+import { formatClock } from '../lib/export'
 import type { ExportFormat } from '../lib/export'
 import { Menu } from '../ui/Menu'
 
@@ -24,8 +26,15 @@ const GROUPS: { label: string; items: { kind: ExportKind; title: string; sub: st
   },
 ]
 
+interface Props {
+  disabled: boolean
+  onExport: (kind: ExportKind) => void
+  /** When parts are cut: how many, how long, and whether exports leave them out. */
+  edited?: { count: number; seconds: number; match: boolean; onMatch: (on: boolean) => void; isVideo: boolean; onMedia: (mode: RenderMode) => void }
+}
+
 /** One "Export" button with every file format, grouped and described. */
-export function ExportMenu({ disabled, onExport }: { disabled: boolean; onExport: (kind: ExportKind) => void }) {
+export function ExportMenu({ disabled, onExport, edited }: Props) {
   return (
     <Menu
       label="Export"
@@ -36,8 +45,45 @@ export function ExportMenu({ disabled, onExport }: { disabled: boolean; onExport
         </>
       }
     >
-      {(close) =>
-        GROUPS.map((g, gi) => (
+      {(close) => (
+        <>
+          {edited && (
+            <>
+              <label className="menu-check">
+                <input type="checkbox" checked={edited.match} onChange={(e) => edited.onMatch(e.target.checked)} />
+                <span className="mi-text">
+                  Leave out the cut parts
+                  <span className="mi-sub">
+                    {edited.count} cut{edited.count === 1 ? '' : 's'}, {edited.seconds < 59.95 ? `${edited.seconds.toFixed(1)} s` : formatClock(edited.seconds)} shorter. Subtitles and documents follow the edited version
+                  </span>
+                </span>
+              </label>
+              <div role="group" aria-label="Edited media">
+                <hr />
+                <div className="menu-label">Edited media</div>
+                {edited.isVideo && (
+                  <button role="menuitem" onClick={() => (close(), edited.onMedia('video'))}>
+                    <Film />
+                    <span className="mi-text">
+                      Video without captions
+                      <span className="mi-sub">The cut parts left out</span>
+                    </span>
+                    <span className="mi-ext">.mp4</span>
+                  </button>
+                )}
+                <button role="menuitem" onClick={() => (close(), edited.onMedia('audio'))}>
+                  <AudioLines />
+                  <span className="mi-text">
+                    Audio
+                    <span className="mi-sub">The cut parts left out</span>
+                  </span>
+                  <span className="mi-ext">.m4a</span>
+                </button>
+              </div>
+              <hr />
+            </>
+          )}
+          {GROUPS.map((g, gi) => (
           <div key={g.label} role="group" aria-label={g.label}>
             {gi > 0 && <hr />}
             <div className="menu-label">{g.label}</div>
@@ -59,8 +105,9 @@ export function ExportMenu({ disabled, onExport }: { disabled: boolean; onExport
               </button>
             ))}
           </div>
-        ))
-      }
+          ))}
+        </>
+      )}
     </Menu>
   )
 }

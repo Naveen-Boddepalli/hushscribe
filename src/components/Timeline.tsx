@@ -4,6 +4,7 @@ import { moveBy, setTimes, snapPoints, snapTo } from '../lib/edit'
 import { formatClock } from '../lib/export'
 import { peakBetween } from '../lib/peaks'
 import { useResolvedTheme } from '../lib/theme'
+import type { Cut } from '../lib/cuts'
 import type { Segment } from '../lib/types'
 
 interface Props {
@@ -18,6 +19,8 @@ interface Props {
   onRetime: (id: string, start: number, end: number) => void
   /** Speaker colour of a line, if any. */
   colorOf?: (s: Segment) => string | undefined
+  /** Parts left out of the edited version, shaded. */
+  cuts?: Cut[]
 }
 
 type Mode = 'start' | 'end' | 'move'
@@ -45,7 +48,7 @@ const TICKS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800]
  * retime it, drag its middle to move it, click anywhere to seek.
  * Ctrl/⌘ + scroll zooms around the pointer.
  */
-export function Timeline({ duration, peaks, segments, currentTime, activeId, issueIds, follow, onSeek, onRetime, colorOf }: Props) {
+export function Timeline({ duration, peaks, segments, currentTime, activeId, issueIds, follow, onSeek, onRetime, colorOf, cuts }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [zoom, setZoom] = useState(60)
@@ -257,6 +260,9 @@ export function Timeline({ duration, peaks, segments, currentTime, activeId, iss
               )
             })}
           </div>
+          {cuts?.map((c) => (
+            <div key={c.start} className="tl-cut" style={{ left: c.start * zoom, width: Math.max(1, (c.end - c.start) * zoom) }} title={`Cut: ${formatClock(c.start)}–${formatClock(c.end)}`} />
+          ))}
           <div className="tl-playhead" style={{ left: currentTime * zoom }} />
         </div>
       </div>
