@@ -60,6 +60,10 @@ The caption preview and the MP4 export are drawn by the same code, so the export
 
 Caption fonts are bundled from Fontsource (`src/lib/fonts.ts`), so export never needs the network.
 
+## Media controls
+
+`connectMediaSession` (`src/lib/mediaSession.ts`) hands the open project's `<audio>` or `<video>` to the Media Session API, so media keys, headset buttons, the lock screen and the system's now-playing controls work. `App.tsx` connects it when a project's media loads and disconnects when it closes. Play, pause, stop and seeking act on the element. Previous and next track jump between transcript lines (`lineTarget`; "previous" restarts the current line unless it began under 2 seconds ago). `showLine` puts the line being spoken under the title. Browsers that lack an action simply skip it.
+
 ## Saving exports
 
 `src/lib/save.ts` writes every export. Where the browser has `showSaveFilePicker` (the File System Access API in desktop Chrome and Edge), a save dialog opens with one remembered folder (`id: 'hushscribe-export'`) and the file is written there. Elsewhere, and if the dialog is refused, the file is downloaded with `downloadBlob`. Closing the dialog cancels the export.

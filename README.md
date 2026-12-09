@@ -72,6 +72,7 @@ It's built for recordings you can't or don't want to share: interviews with sour
 - Fix text inline. **Split** with Enter, **join** with Backspace, and **undo or redo** anything.
 - **Waveform timeline**: drag a line's edges to retime it (they snap to words) or drag the line to move it. Keyboard nudging works too.
 - **Find and replace**, and a **karaoke highlight** of the word being spoken.
+- **Media keys and the lock screen** control playback. Previous and next jump between lines, and the line being spoken shows under the title.
 - **Subtitle rules**: line length, lines per subtitle, reading speed and time on screen are checked, and **fixed in one click**.
 
 </td>

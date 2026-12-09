@@ -20,6 +20,7 @@ import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
 import { History, mergeWithNext, moveBy, remove, setText, setTimes, splitAt } from './lib/edit'
 import { onLaunch } from './lib/launch'
+import { connectMediaSession, showLine } from './lib/mediaSession'
 import { computePeaks } from './lib/peaks'
 import { replaceAll, replaceAt } from './lib/find'
 import { checkAll, fixSegments } from './lib/rules'
@@ -542,6 +543,16 @@ export default function App() {
   const segColor = useCallback((s: Segment) => speakerColor(project?.speakers, s.speaker), [project?.speakers])
 
   const activeId = useMemo(() => findActive(project?.segments ?? [], currentTime), [project?.segments, currentTime])
+
+  // Media keys, headset buttons and the lock screen control the open recording.
+  const projectName = project ? stripExt(project.name) : null
+  useEffect(() => {
+    const m = mediaRef.current
+    if (!m || !mediaUrl || !projectName) return
+    return connectMediaSession(m, projectName, () => latest.current?.segments ?? NO_SEGMENTS)
+  }, [mediaUrl, projectName])
+  const activeText = useMemo(() => project?.segments.find((s) => s.id === activeId)?.text ?? null, [project?.segments, activeId])
+  useEffect(() => showLine(activeText), [activeText, mediaUrl, projectName])
   const isVideo = project?.mediaType.startsWith('video') ?? false
   const resumable = project && !project.complete && !busy && project.processedSeconds < project.duration
   const spokenLanguage = project?.language === 'auto' ? project.detectedLanguage : project?.language
