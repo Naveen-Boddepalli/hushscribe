@@ -21,6 +21,8 @@ import { deleteProject, getProject, listProjects, requestPersistence, saveProjec
 import { History, mergeWithNext, moveBy, remove, setText, setTimes, splitAt } from './lib/edit'
 import { onLaunch } from './lib/launch'
 import { connectMediaSession, showLine } from './lib/mediaSession'
+import { languageLabel, translatedSegments } from './lib/translate'
+import { TranslateDialog } from './components/TranslateDialog'
 import { computePeaks } from './lib/peaks'
 import { replaceAll, replaceAt } from './lib/find'
 import { checkAll, fixSegments } from './lib/rules'
@@ -263,6 +265,44 @@ export default function App() {
     setProject(p)
     refreshList()
     void runJob(p)
+  }
+
+  /** A new project with the same recording and timings, each line translated into `to`. */
+  const [translateOpen, setTranslateOpen] = useState(false)
+  const saveTranslation = async (texts: string[], to: string) => {
+    const src = latest.current
+    if (!src) return
+    const from = src.language === 'auto' ? src.detectedLanguage : src.language
+    const p: Project = {
+      id: newId(),
+      name: `${stripExt(src.name)} (${languageLabel(to)})${src.name.match(/\.[^.]+$/)?.[0] ?? ''}`,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      mediaType: src.mediaType,
+      media: src.media,
+      duration: src.duration,
+      language: to,
+      translatedFrom: src.translatedFrom ?? from,
+      tier: src.tier,
+      task: 'transcribe',
+      segments: translatedSegments(src.segments, texts),
+      // Finished: there's no audio left for Whisper to transcribe.
+      processedSeconds: src.duration,
+      complete: true,
+      peaks: src.peaks,
+      rules: src.rules,
+      captions: src.captions,
+      speakers: src.speakers,
+    }
+    await saveProject(p)
+    setTranslateOpen(false)
+    withTransition(() => {
+      setProject(p)
+      setJob({ phase: 'idle', projectId: p.id })
+      setCurrentTime(0)
+    })
+    refreshList()
+    toast({ kind: 'ok', title: `Translated into ${languageLabel(to)}`, sub: `${p.segments.length} lines · a new transcript, the original is unchanged` })
   }
 
   const openProject = async (id: string) => {
@@ -556,7 +596,8 @@ export default function App() {
   const isVideo = project?.mediaType.startsWith('video') ?? false
   const resumable = project && !project.complete && !busy && project.processedSeconds < project.duration
   const spokenLanguage = project?.language === 'auto' ? project.detectedLanguage : project?.language
-  const canTranslate = !!project && project.complete && !busy && project.task !== 'translate' && !!spokenLanguage && spokenLanguage !== 'en'
+  const canTranslate = !!project && project.complete && !busy && project.task !== 'translate' && !project.translatedFrom && !!spokenLanguage && spokenLanguage !== 'en'
+  const canTranslateText = !!project && project.complete && !busy && !!spokenLanguage && project.segments.length > 0
 
   const [tab, setTab] = useState('captions')
   const tabs = [
@@ -601,6 +642,7 @@ export default function App() {
       !!project && busy && job.phase === 'transcribing' && { id: 'stop', label: 'Stop transcribing', icon: Square, run: () => transcriber.cancel() },
       resumable && { id: 'resume', label: 'Resume transcription', icon: Play, run: () => runJob(project) },
       canTranslate && { id: 'english', label: 'Make an English version', icon: Languages, keywords: 'translate', run: makeEnglishVersion },
+      canTranslateText && { id: 'translate', label: 'Translate the transcript…', icon: Languages, keywords: 'language subtitles spanish french german', run: () => setTranslateOpen(true) },
     ])
     if (project) {
       add('Edit', [
@@ -660,6 +702,9 @@ export default function App() {
     <div className="app">
       {palette && <CommandPalette commands={palette} onClose={() => setPalette(null)} />}
       {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
+      {translateOpen && project && spokenLanguage && (
+        <TranslateDialog key={project.id} from={spokenLanguage} segments={project.segments} onDone={(texts, to) => void saveTranslation(texts, to)} onClose={() => setTranslateOpen(false)} />
+      )}
       <Sidebar
         projects={projects}
         currentId={project?.id}
@@ -774,6 +819,11 @@ export default function App() {
                 {canTranslate && (
                   <button onClick={makeEnglishVersion} title="Translate the speech into English with Whisper (makes a new project)">
                     <Languages /> Make an English version
+                  </button>
+                )}
+                {canTranslateText && (
+                  <button onClick={() => setTranslateOpen(true)} title="Translate every line into another language, keeping the timings (makes a new project)">
+                    <Languages /> Translate…
                   </button>
                 )}
               </div>

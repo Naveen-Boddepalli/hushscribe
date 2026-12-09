@@ -29,3 +29,6 @@ dist-ssr
 e2e/.profile
 e2e/.profile-*
 .vercel
+
+# Screenshots the browser tests save when they fail
+e2e/*-fail.png

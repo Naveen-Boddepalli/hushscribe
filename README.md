@@ -61,7 +61,7 @@ It's built for recordings you can't or don't want to share: interviews with sour
 - **OpenAI Whisper** in three sizes (Fast, Balanced, Best). The app picks one for your device and shows the download size first.
 - **About 100 languages**, detected automatically, with **word-level timings**.
 - **Custom words**: list names and jargon, and Whisper is prompted to spell them your way.
-- **Translate** any supported language into English.
+- **Translate** any supported language into English with Whisper, or **translate the finished transcript into up to 30 languages**, keeping every line's timing and speaker, so you get subtitles in another language. It runs on your device: Chrome's built-in translator where available, otherwise an [Opus-MT](https://github.com/Helsinki-NLP/Opus-MT) model.
 - Silence is skipped with **Silero VAD**, and partial results are **saved as they stream in**, so a long file can stop and resume.
 - **Install it as an app** (Chrome, Edge, Android) to use **Open with → Hushscribe** on recordings in Finder or Explorer, or **share** a voice note or video into it from your phone. The file still never leaves the device.
 
@@ -179,6 +179,8 @@ Speed depends on your graphics card. Without WebGPU, Hushscribe runs on the proc
 2. **Offline:** **stops the web server, turns the network off**, reloads, and transcribes again.
 3. **Checks** that the transcript still comes back and that not a single request reached the network.
 
+Translating a transcript keeps the text on the device too. Opus-MT models come from Hugging Face like the speech models. In Chrome and Edge, the browser downloads its own language packs from its maker the first time. Only the pack is fetched; your transcript isn't sent anywhere.
+
 A deliberate leak makes the test fail, so the check has teeth. There are no analytics, no cookies and no accounts. The only thing the host sees is ordinary server logs of page loads, as the [privacy page](https://hushscribe.vercel.app/privacy/) explains.
 
 ## Browser support
@@ -231,6 +233,7 @@ Models run in your browser and are downloaded from Hugging Face on first use:
 - [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
 - [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT), ONNX export by onnx-community
 - [WeSpeaker ResNet34-LM](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); ONNX export by onnx-community
+- [Opus-MT](https://github.com/Helsinki-NLP/Opus-MT) translation models by Helsinki-NLP (Apache 2.0), ONNX exports by Xenova, used when the browser has no built-in translator for a language pair
 
 Built with [Transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime Web](https://onnxruntime.ai/), [Mediabunny](https://mediabunny.dev/) (MPL 2.0) for reading and writing video, React and Vite. Caption fonts are Inter, Montserrat, Poppins, Anton, Bebas Neue, Bangers and Lora (SIL OFL 1.1, via Fontsource).
 

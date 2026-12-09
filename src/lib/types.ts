@@ -76,6 +76,11 @@ export interface Project {
   speakers?: Speaker[]
   /** 'translate' makes an English version of non-English speech. */
   task?: 'transcribe' | 'translate'
+  /**
+   * Set on a transcript translated from another one (src/lib/translate.ts): the
+   * language actually spoken. `language` is then the language of the text.
+   */
+  translatedFrom?: string
   /** Names and jargon given to Whisper to steer spelling, one per line or comma separated. */
   vocabulary?: string
 }

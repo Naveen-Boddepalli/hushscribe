@@ -48,6 +48,16 @@ Worker messages are typed as discriminated unions in `src/workers/protocol.ts`.
 
 The worker only runs the models; the window, clustering and assignment maths is plain code in `src/lib/diarize.ts`, with unit tests.
 
+## Translating a transcript
+
+"Translate…" on a finished transcript opens `TranslateDialog.tsx`. `src/lib/translate.ts` translates every line on its own and `translatedSegments` puts the new text back on the same times and speakers. Word times are spread evenly over each line, so the caption highlight still moves. The result is saved as a new project with `translatedFrom` set to the spoken language. It's marked complete, so Whisper never runs on it, and "Make an English version" is hidden for it.
+
+`planTranslation` picks the engine for a language pair:
+
+1. **The browser's Translator API** (desktop Chrome and Edge), when `Translator.availability()` knows the pair. `Translator.create()` may download a language pack, which the browser only does during a user gesture, so it's called straight from the click. If the browser reports no download progress for 30 seconds, the dialog offers Opus-MT instead.
+2. **Opus-MT** in `src/workers/translate.worker.ts` (Transformers.js, WASM, 8-bit, batches of 8 lines). `opusRoute` uses a direct model when one exists, otherwise two models through English. Multi-target models get the sentence-initial `>>id<<` token they need (Chinese, Arabic, and Portuguese through the Romance model).
+3. Otherwise the language is listed but can't be started, and the dialog says why.
+
 ## Captions and video export
 
 The caption preview and the MP4 export are drawn by the same code, so the export matches the preview exactly:
@@ -99,5 +109,6 @@ Nothing is sent anywhere. The offline test (`e2e/offline.mjs`) checks this in CI
 | Silero VAD | Skipping silence | `onnx-community/silero-vad` |
 | pyannote segmentation 3.0 | Who speaks when | `onnx-community/pyannote-segmentation-3.0` |
 | WeSpeaker ResNet34-LM | Voice prints | `onnx-community/wespeaker-voxceleb-resnet34-LM` |
+| Opus-MT (one per language pair) | Translating transcripts when the browser has no translator | `Xenova/opus-mt-*` |
 
 Licences and credits are in the [README](../README.md#credits).

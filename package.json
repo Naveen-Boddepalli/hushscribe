@@ -26,6 +26,7 @@
     "test:e2e": "npm run build && node e2e/offline.mjs",
     "test:launch": "npm run build && node e2e/launch.mjs",
     "test:save": "npm run build && node e2e/save.mjs",
+    "test:translate": "npm run build && node e2e/translate.mjs",
     "bench": "npm run build && node e2e/bench.mjs",
     "media:readme": "node scripts/readme-media.mjs"
   },
