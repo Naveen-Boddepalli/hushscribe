@@ -552,6 +552,19 @@ select.spk-mini { margin-left: 0; font-weight: 550; font-size: 12px; max-width: 
 .sheet-row dt { color: var(--text-2); }
 .sheet-row dd { margin: 0; display: flex; gap: 4px; flex: none; }
 .sheet-row kbd { min-width: 22px; text-align: center; font-size: 11.5px; padding: 4px 6px; color: var(--text-2); }
+/* ---------- Summary panel ---------- */
+.sum-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sum-block { display: flex; flex-direction: column; gap: 6px; animation: fade-up var(--t-slow) var(--ease) both; }
+.sum-block h3 { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 650; }
+.sum-block h3 svg { width: 15px; height: 15px; color: var(--accent-text); }
+.sum-tldr { margin: 0; line-height: 1.55; color: var(--text); }
+.sum-points { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; line-height: 1.45; }
+.sum-chapters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sum-chapters li { display: flex; align-items: center; gap: 8px; }
+.sum-chapters .ts { flex: none; }
+.sum-chapters input { flex: 1; min-width: 0; background: transparent; border-color: transparent; }
+.sum-chapters input:hover, .sum-chapters input:focus { border-color: var(--border); }
+
 /* ---------- Translate dialog ---------- */
 .sheet.translate { width: 460px; }
 .translate-body { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 6px; }

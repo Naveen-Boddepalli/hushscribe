@@ -1,4 +1,4 @@
-import { ArrowDown, AudioLines, Braces, Captions, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Monitor, Moon, Palette, Pause, Play, Plus, Redo2, Search, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
+import { ArrowDown, AudioLines, Braces, Captions, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Monitor, Moon, Palette, Pause, Play, Plus, Redo2, Search, Sparkles, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { BURN_EVENT, BurnButton } from './components/BurnButton'
@@ -23,6 +23,8 @@ import { onLaunch } from './lib/launch'
 import { connectMediaSession, showLine } from './lib/mediaSession'
 import { languageLabel, translatedSegments } from './lib/translate'
 import { TranslateDialog } from './components/TranslateDialog'
+import { SummaryPanel } from './components/SummaryPanel'
+import { summaryMarkdown } from './lib/summarize'
 import { computePeaks } from './lib/peaks'
 import { replaceAll, replaceAt } from './lib/find'
 import { checkAll, fixSegments } from './lib/rules'
@@ -604,8 +606,23 @@ export default function App() {
     ...(isVideo ? [{ id: 'captions', label: <><Captions /> Captions</> }] : []),
     { id: 'speakers', label: <><Users /> Speakers</>, badge: shownSpeakers.length ? <span className="badge accent">{shownSpeakers.length}</span> : undefined },
     { id: 'rules', label: <><ListChecks /> Rules</>, badge: issues.size ? <span className="badge warn">{issues.size}</span> : undefined },
+    { id: 'summary', label: <><Sparkles /> Summary</> },
   ]
   const shownTab = tabs.some((t) => t.id === tab) ? tab : tabs[0].id
+
+  const renameChapter = (index: number, title: string) =>
+    setProject((cur) => (cur?.summary ? { ...cur, summary: { ...cur.summary, chapters: cur.summary.chapters.map((c, i) => (i === index ? { ...c, title } : c)) }, updatedAt: Date.now() } : cur))
+  const saveSummary = async () => {
+    if (!project?.summary) return
+    const name = `${stripExt(project.name)} summary.md`
+    const text = summaryMarkdown(stripExt(project.name), project.summary, formatClock)
+    try {
+      const r = await saveBlob(new Blob([text], { type: 'text/markdown;charset=utf-8' }), name, { description: 'Markdown', mime: 'text/markdown;charset=utf-8', ext: 'md' })
+      if (!('cancelled' in r)) toast({ kind: 'ok', title: `Saved ${r.saved}`, sub: r.where === 'file' ? 'Written to the folder you chose' : 'Check your downloads' })
+    } catch (err) {
+      toast({ kind: 'error', title: `Couldn't save ${name}`, sub: err instanceof Error ? err.message : String(err) })
+    }
+  }
 
   const exportAs = async (kind: ExportKind) => {
     if (!project) return
@@ -852,6 +869,20 @@ export default function App() {
                       onChange={setRules}
                       onFix={() => edit((segs) => fixSegments(segs, rules, project.duration))}
                       onNext={nextIssue}
+                    />
+                  )}
+                  {shownTab === 'summary' && (
+                    <SummaryPanel
+                      key={project.id}
+                      summary={project.summary}
+                      segments={project.segments}
+                      duration={project.duration}
+                      language={spokenLanguage ?? 'en'}
+                      disabled={busy || !project.complete || project.segments.length === 0}
+                      onSummary={(summary) => setProject((cur) => (cur ? { ...cur, summary, updatedAt: Date.now() } : cur))}
+                      onSeek={seekOnly}
+                      onRename={renameChapter}
+                      onSave={saveSummary}
                     />
                   )}
                 </div>

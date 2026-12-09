@@ -58,6 +58,16 @@ The worker only runs the models; the window, clustering and assignment maths is 
 2. **Opus-MT** in `src/workers/translate.worker.ts` (Transformers.js, WASM, 8-bit, batches of 8 lines). `opusRoute` uses a direct model when one exists, otherwise two models through English. Multi-target models get the sentence-initial `>>id<<` token they need (Chinese, Arabic, and Portuguese through the Romance model).
 3. Otherwise the language is listed but can't be started, and the dialog says why.
 
+## Summary and chapters
+
+The Summary tab (`SummaryPanel.tsx`) calls `summarize` in `src/lib/summarize.ts`. The result is stored on the project as `summary` and is copied, renamed or saved as Markdown from there.
+
+1. **Chapters** (recordings of 2 minutes or more, `src/lib/chapters.ts`). Each line gets a sentence embedding in `src/workers/text.worker.ts`: MiniLM for English, the multilingual MiniLM otherwise. For every gap between lines, the speech up to 30–120 s on each side is compared. Cuts go where similarity dips deepest (TextTiling depth scores), nudged towards long pauses and kept a minimum length apart. That gives 3 to 12 chapters, about one per 4–5 minutes, starting at 0:00 as YouTube needs.
+2. **Writing** is map-reduce, so long recordings fit small models: each chapter is summarized (`sampleText` keeps evenly spaced lines when a chapter is too long for one request), titled from its summary, and the chapter summaries are summarized again into the summary and key points. `planSummary` picks the writer:
+   - the browser's **Summarizer API** (Chrome on a computer), created during the click in case its model has to download. If it reports no progress for 30 seconds, the panel offers the local model;
+   - **Qwen2.5 0.5B Instruct** on WebGPU in the text worker (4-bit weights with fp32 activations, since Qwen2.5 overflows in fp16; greedy decoding);
+   - with neither, no summary: `keywordTitles` names chapters by the words that set each apart from the others (TF-IDF).
+
 ## Captions and video export
 
 The caption preview and the MP4 export are drawn by the same code, so the export matches the preview exactly:
@@ -110,5 +120,7 @@ Nothing is sent anywhere. The offline test (`e2e/offline.mjs`) checks this in CI
 | pyannote segmentation 3.0 | Who speaks when | `onnx-community/pyannote-segmentation-3.0` |
 | WeSpeaker ResNet34-LM | Voice prints | `onnx-community/wespeaker-voxceleb-resnet34-LM` |
 | Opus-MT (one per language pair) | Translating transcripts when the browser has no translator | `Xenova/opus-mt-*` |
+| MiniLM sentence embeddings | Finding chapters | `Xenova/all-MiniLM-L6-v2`, `Xenova/paraphrase-multilingual-MiniLM-L12-v2` |
+| Qwen2.5 0.5B Instruct | Writing summaries when the browser has no summary model | `onnx-community/Qwen2.5-0.5B-Instruct` |
 
 Licences and credits are in the [README](../README.md#credits).

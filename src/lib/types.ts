@@ -1,4 +1,5 @@
 import type { CaptionSettings } from './captionStyle'
+import type { Summary } from './summarize'
 
 /** One word with times in seconds. `text` keeps Whisper's leading space, if any. */
 export interface Word {
@@ -81,6 +82,8 @@ export interface Project {
    * language actually spoken. `language` is then the language of the text.
    */
   translatedFrom?: string
+  /** Summary, key points and chapters (src/lib/summarize.ts), once made. */
+  summary?: Summary
   /** Names and jargon given to Whisper to steer spelling, one per line or comma separated. */
   vocabulary?: string
 }

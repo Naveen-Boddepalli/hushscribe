@@ -73,6 +73,7 @@ It's built for recordings you can't or don't want to share: interviews with sour
 - **Waveform timeline**: drag a line's edges to retime it (they snap to words) or drag the line to move it. Keyboard nudging works too.
 - **Find and replace**, and a **karaoke highlight** of the word being spoken.
 - **Media keys and the lock screen** control playback. Previous and next jump between lines, and the line being spoken shows under the title.
+- **Summary, key points and chapters**, made on your device. Chapters land where the topic changes, ready to paste into a YouTube description. Chrome's built-in model writes the summary where available, otherwise a small model runs on your graphics card. With neither, you still get chapters named by their keywords.
 - **Subtitle rules**: line length, lines per subtitle, reading speed and time on screen are checked, and **fixed in one click**.
 
 </td>
@@ -179,7 +180,7 @@ Speed depends on your graphics card. Without WebGPU, Hushscribe runs on the proc
 2. **Offline:** **stops the web server, turns the network off**, reloads, and transcribes again.
 3. **Checks** that the transcript still comes back and that not a single request reached the network.
 
-Translating a transcript keeps the text on the device too. Opus-MT models come from Hugging Face like the speech models. In Chrome and Edge, the browser downloads its own language packs from its maker the first time. Only the pack is fetched; your transcript isn't sent anywhere.
+Translating or summarizing a transcript keeps the text on the device too. Opus-MT models come from Hugging Face like the speech models. So do the topic and summary models. In Chrome and Edge, the browser downloads its own language packs and summary model from its maker the first time. Only the model is fetched; your transcript isn't sent anywhere.
 
 A deliberate leak makes the test fail, so the check has teeth. There are no analytics, no cookies and no accounts. The only thing the host sees is ordinary server logs of page loads, as the [privacy page](https://hushscribe.vercel.app/privacy/) explains.
 
@@ -234,6 +235,8 @@ Models run in your browser and are downloaded from Hugging Face on first use:
 - [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT), ONNX export by onnx-community
 - [WeSpeaker ResNet34-LM](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); ONNX export by onnx-community
 - [Opus-MT](https://github.com/Helsinki-NLP/Opus-MT) translation models by Helsinki-NLP (Apache 2.0), ONNX exports by Xenova, used when the browser has no built-in translator for a language pair
+- [all-MiniLM-L6-v2 and paraphrase-multilingual-MiniLM-L12-v2](https://www.sbert.net/) sentence embeddings (Apache 2.0), ONNX exports by Xenova, for finding chapters
+- [Qwen2.5 0.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) (Apache 2.0), ONNX export by onnx-community, for writing summaries when the browser has no summary model
 
 Built with [Transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime Web](https://onnxruntime.ai/), [Mediabunny](https://mediabunny.dev/) (MPL 2.0) for reading and writing video, React and Vite. Caption fonts are Inter, Montserrat, Poppins, Anton, Bebas Neue, Bangers and Lora (SIL OFL 1.1, via Fontsource).
 
