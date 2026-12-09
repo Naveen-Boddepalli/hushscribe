@@ -77,6 +77,13 @@ try {
     localStorage.removeItem('hushscribe.vocabulary')
   })
 
+  // Start from this build: drop a service worker and app cache left by an older one (models stay).
+  await page.goto(`${BASE}/robots.txt`)
+  await page.evaluate(async () => {
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister()
+    for (const k of await caches.keys()) if (k.startsWith('hushscribe-s')) await caches.delete(k)
+  })
+
   await page.goto(`${BASE}/app/`)
   const fresh = page.locator('button.new')
   if (await fresh.isEnabled().catch(() => false)) await fresh.click()
