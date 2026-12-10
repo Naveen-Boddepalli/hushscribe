@@ -58,6 +58,14 @@ The worker only runs the models; the window, clustering and assignment maths is 
 2. **Opus-MT** in `src/workers/translate.worker.ts` (Transformers.js, WASM, 8-bit, batches of 8 lines). `opusRoute` uses a direct model when one exists, otherwise two models through English. Multi-target models get the sentence-initial `>>id<<` token they need (Chinese, Arabic, and Portuguese through the Romance model).
 3. Otherwise the language is listed but can't be started, and the dialog says why.
 
+## Live transcription
+
+The start screen and ⌘K can transcribe the microphone or a shared tab as it happens. The project is made when recording starts, and lines are added to it as they're heard, so the editor, timeline and panels work as usual meanwhile.
+
+- **Capture** (`src/lib/liveCapture.ts`). `openSource` asks for the microphone (`getUserMedia`) or a tab with its sound (`getDisplayMedia`, which refuses a share with no audio). `LiveCapture` taps the sound twice. MediaRecorder keeps a full-quality recording, with the tab's picture if there is one. A small AudioWorklet, loaded from a Blob URL, sends the samples to the page, where `Resampler` averages them down to 16 kHz mono for Whisper. Samples already transcribed are dropped, so a long session doesn't fill memory.
+- **Phrases** (`src/lib/live.ts`, `src/lib/liveSession.ts`). Every 250 ms the session measures the audio not yet sent in 20 ms frames. `planCut` ends a window halfway through the first 0.5 s pause after some speech, cuts one that runs past 8 s at its quietest point, and skips silence. "Quiet" is three times the noise floor over the last 30 s. Each window goes to the same ASR worker as a file (Silero, then Whisper), one at a time; its lines are moved onto the recording's timeline with `shiftSegments`. A language detected from the first phrase is kept. If Whisper is slower than speech, audio waits and the panel says how far behind it is.
+- **Stopping** transcribes whatever is left in one go, then `remux` (`src/lib/remux.ts`) copies the recording through Mediabunny. MediaRecorder's WebM has no length or seek index, and the copy adds both without re-encoding. The result becomes the project's media. Closing the page mid-recording asks first, since the sound is only saved when you stop. A project left that way keeps its text and says so.
+
 ## Editing by text
 
 Cutting changes the recording, not the transcript. `Project.cuts` holds sorted, merged time ranges (`src/lib/cuts.ts`). Every line keeps its words, so a cut can be put back, and undo and redo cover cuts and text together (`History` stores both).

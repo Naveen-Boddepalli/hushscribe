@@ -1,4 +1,5 @@
-import { Check, ChevronRight, Cpu, Gauge, Infinity as InfinityIcon, Lock, Scale, SlidersHorizontal, Sparkles, WifiOff, Zap } from 'lucide-react'
+import { Check, ChevronRight, Cpu, Gauge, Infinity as InfinityIcon, Lock, Mic, MonitorUp, Scale, SlidersHorizontal, Sparkles, WifiOff, Zap } from 'lucide-react'
+import { canShareTab, canUseMic, type LiveSource } from '../lib/liveCapture'
 import { defaultTier, LANGUAGES, modelFor, type DeviceInfo, type ModelChoice } from '../lib/models'
 import type { ModelTier } from '../lib/types'
 import { Dropzone } from './Dropzone'
@@ -18,6 +19,8 @@ interface Props {
   model: ModelChoice | null
   busy: boolean
   onFile: (f: File) => void
+  /** Transcribe the microphone or a tab as it plays. */
+  onLive: (source: LiveSource) => void
 }
 
 const TIERS: { tier: ModelTier; icon: typeof Zap; speed: number; accuracy: number }[] = [
@@ -35,7 +38,7 @@ const Meter = ({ n }: { n: number }) => (
 )
 
 /** First screen: the pitch, the dropzone and the transcription settings. */
-export function StartScreen({ device, tier, onTier, language, onLanguage, task, onTask, vocabulary, onVocabulary, model, busy, onFile }: Props) {
+export function StartScreen({ device, tier, onTier, language, onLanguage, task, onTask, vocabulary, onVocabulary, model, busy, onFile, onLive }: Props) {
   return (
     <div className="start-wrap">
       <div className="aurora" aria-hidden>
@@ -64,6 +67,21 @@ export function StartScreen({ device, tier, onTier, language, onLanguage, task, 
         </div>
 
         <Dropzone onFile={onFile} disabled={!device || busy} />
+        {(canUseMic() || canShareTab()) && (
+          <div className="live-start">
+            <span className="muted small">Or transcribe live, as it happens:</span>
+            {canUseMic() && (
+              <button onClick={() => onLive('mic')} disabled={!device || busy}>
+                <Mic /> Microphone
+              </button>
+            )}
+            {canShareTab() && (
+              <button onClick={() => onLive('tab')} disabled={!device || busy} title="A meeting, a video or a stream playing in another tab">
+                <MonitorUp /> A browser tab
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="card setup">
           <div className="setup-h">

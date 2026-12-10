@@ -565,6 +565,25 @@ select.spk-mini { margin-left: 0; font-weight: 550; font-size: 12px; max-width: 
 .sheet-row dt { color: var(--text-2); }
 .sheet-row dd { margin: 0; display: flex; gap: 4px; flex: none; }
 .sheet-row kbd { min-width: 22px; text-align: center; font-size: 11.5px; padding: 4px 6px; color: var(--text-2); }
+/* ---------- Live transcription ---------- */
+.live-start { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
+.live-start button svg { width: 15px; height: 15px; }
+.live-panel { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 14px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--err) 7%, var(--surface)); border: 1px solid color-mix(in srgb, var(--err) 25%, var(--border)); }
+.live-panel.has-video { grid-template-columns: 1fr auto; }
+.live-panel.has-video .live-preview { grid-column: 1 / -1; width: 100%; max-height: 220px; border-radius: var(--r-md, 10px); background: #000; object-fit: contain; }
+.live-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--err); background: var(--err-soft); }
+.live-icon svg { width: 22px; height: 22px; }
+.live-info { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.live-top { display: flex; align-items: center; gap: 10px; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--err); box-shadow: 0 0 0 0 color-mix(in srgb, var(--err) 60%, transparent); animation: live-pulse 1.6s ease-out infinite; }
+@keyframes live-pulse { 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.live-time { font-size: 20px; font-weight: 650; }
+.live-meter { --level: 0; flex: 1; max-width: 160px; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.live-meter i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(var(--level)); background: linear-gradient(90deg, var(--ok, #22c55e), var(--warn) 75%, var(--err)); transition: transform 60ms linear; }
+.live-status { margin: 0; }
+.live-actions { display: flex; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
 /* ---------- Summary panel ---------- */
 .sum-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .sum-block { display: flex; flex-direction: column; gap: 6px; animation: fade-up var(--t-slow) var(--ease) both; }

@@ -61,6 +61,7 @@ The service worker that makes the app work offline is only registered in product
 | `npm test` | Unit tests with Vitest |
 | `npm run test:e2e` | Build, then run the offline privacy test in Google Chrome |
 | `npm run test:launch` | Build, then check that shared and "Open with" files open as new transcripts (Google Chrome) |
+| `npm run test:live` | Build, then transcribe Chrome's fake microphone and a stand-in tab live, and check the recordings are kept (Google Chrome) |
 | `npm run test:cuts` | Build, then cut a line and a word from a synthetic 8-second video and check playback and every export leave them out (Google Chrome) |
 | `npm run test:summary` | Build, then summarize a 10-minute, three-topic transcript with keyword titles, a stand-in browser model and the local model (Google Chrome with WebGPU) |
 | `npm run test:translate` | Build, then translate a transcript with Opus-MT, a stand-in browser translator and a stalled one (Google Chrome) |
@@ -105,6 +106,8 @@ npm run lint && npm run build && npm test
 - `BROWSER=firefox` or `BROWSER=webkit` to use Playwright's Firefox or WebKit. Install them first with `npx playwright install firefox webkit`.
 
 **The launch test** (`npm run test:launch`) uses the same browser profile. It posts the clip to the share target the way a phone's share sheet does, then reloads with a stand-in `launchQueue` (Chrome only fills the real one when the operating system launches the installed app). Both files must transcribe. It runs in Chrome only, because Firefox and Safari don't support these manifest features.
+
+**The live test** (`npm run test:live`) starts Chrome with a fake microphone that plays the fixture clip on a loop. It checks that lines appear while recording, that stopping keeps every line with a real-length recording that survives a reload, and that a shared tab (a stand-in for the picker, with a picture) becomes a video project. It also checks that a tab shared without sound is refused and that discarding leaves nothing behind.
 
 **The cuts test** (`npm run test:cuts`) records an 8-second video in the page where each second has its own colour and tone, writes a project with one line per second, then cuts a line with its scissors and a word with the shortcut. It checks the strike-through, undo and redo, that playback jumps over the cut, and that SubRip, the edited video, the edited audio and the captioned MP4 all leave out the same 1.5 s. The colour and tone either side of each cut prove picture and sound were cut in the same place. It downloads no models.
 

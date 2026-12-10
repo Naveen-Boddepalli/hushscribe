@@ -1,4 +1,4 @@
-import { ArrowDown, AudioLines, Braces, Captions, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Monitor, Moon, Palette, Pause, Play, Plus, Redo2, RotateCcw, Scissors, Search, Sparkles, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
+import { ArrowDown, AudioLines, Braces, Captions, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Mic, Monitor, MonitorUp, Moon, Palette, Pause, Play, Plus, Redo2, RotateCcw, Scissors, Search, Sparkles, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { BURN_EVENT, BurnButton } from './components/BurnButton'
@@ -17,6 +17,11 @@ import { Timeline } from './components/Timeline'
 import { TranscriptEditor, type EditorActions } from './components/TranscriptEditor'
 import { useKaraoke } from './components/useKaraoke'
 import { useSkipCuts } from './components/useSkipCuts'
+import { LivePanel, type LiveState } from './components/LivePanel'
+import { canShareTab, canUseMic, LiveCapture, openSource, type LiveSource } from './lib/liveCapture'
+import { LiveSession } from './lib/liveSession'
+import { recordingName } from './lib/live'
+import { remux } from './lib/remux'
 import { cutSegments, editedDuration, normalizeCuts, pauseCuts, toggleCut, totalCut, type Cut } from './lib/cuts'
 import type { RenderMode } from './lib/burn'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
@@ -130,7 +135,7 @@ export default function App() {
   }, [])
 
   const model = device && tier ? modelForTask(tier, device, task) : null
-  const busy = job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'finding' || job.phase === 'transcribing'
+  const busy = job.phase === 'live' || job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'finding' || job.phase === 'transcribing'
 
   const runJob = useCallback(
     async (p: Project) => {
@@ -222,6 +227,123 @@ export default function App() {
     })
     refreshList()
     void runJob(p)
+  }
+
+  // ── Live transcription: the microphone or a tab, transcribed phrase by phrase ──
+  const [live, setLive] = useState<LiveState | null>(null)
+  const liveRun = useRef<{ projectId: string; capture: LiveCapture; session: Promise<LiveSession | null>; startedAt: number } | null>(null)
+
+  const startLive = async (source: LiveSource) => {
+    if (!device || !tier || busy || liveRun.current) return
+    let capture: LiveCapture
+    try {
+      // Straight from the click: the browser asks for permission here.
+      capture = await LiveCapture.start(await openSource(source))
+    } catch (err) {
+      toast({ kind: 'error', title: source === 'mic' ? "Couldn't use the microphone" : "Couldn't share a tab", sub: err instanceof Error ? err.message : String(err) })
+      return
+    }
+    const p: Project = {
+      id: newId(),
+      name: recordingName(source),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      mediaType: capture.mediaType,
+      media: new Blob([], { type: capture.mediaType }),
+      duration: 0,
+      language,
+      tier,
+      task,
+      vocabulary: vocabulary.trim() || undefined,
+      segments: [],
+      processedSeconds: 0,
+      complete: false,
+    }
+    await saveProject(p)
+    withTransition(() => {
+      setProject(p)
+      setCurrentTime(0)
+    })
+    setJob({ phase: 'live', projectId: p.id })
+    setLive({ source, capture, heard: 0, done: 0, loading: 'starting', stopping: false })
+    refreshList()
+    // Sharing stopped from the browser's own bar ends the session too.
+    for (const t of capture.stream.getTracks()) t.addEventListener('ended', () => void stopLiveRef.current())
+
+    const choice = modelForTask(tier, device, task)
+    const session = transcriber
+      .load(choice, (loaded, total) => setLive((l) => l && { ...l, loading: { loaded, total } }))
+      .then(() => {
+        const s = new LiveSession(
+          capture,
+          transcriber,
+          { language: language === 'auto' ? 'auto' : language, task, vocabulary: vocabulary.trim() || undefined, rules: DEFAULT_RULES },
+          {
+            onSegments: (segs) => setProject((cur) => (cur?.id === p.id ? { ...cur, segments: [...cur.segments, ...segs], updatedAt: Date.now() } : cur)),
+            onLanguage: (code) => setProject((cur) => (cur?.id === p.id ? { ...cur, detectedLanguage: code } : cur)),
+            onProgress: (heard, done) => {
+              setLive((l) => l && { ...l, heard, done })
+              setProject((cur) => (cur?.id === p.id ? { ...cur, duration: heard, processedSeconds: done } : cur))
+            },
+          },
+        )
+        setLive((l) => l && { ...l, loading: null })
+        s.start()
+        return s
+      })
+      .catch((err) => {
+        console.error(err)
+        toast({ kind: 'error', title: "Couldn't load the model", sub: `${err instanceof Error ? err.message : String(err)}. The recording is kept.` })
+        return null
+      })
+    liveRun.current = { projectId: p.id, capture, session, startedAt: performance.now() }
+  }
+
+  /** Stop, transcribe what's left, and keep the recording as the project's media. */
+  const stopLive = async () => {
+    const run = liveRun.current
+    if (!run) return
+    liveRun.current = null
+    setLive((l) => l && { ...l, stopping: true })
+    const recording = run.capture.stop()
+    const session = await run.session
+    await session?.finish()
+    const heard = run.capture.samples / SAMPLE_RATE
+    const media = await remux(await recording)
+    setProject((cur) =>
+      cur?.id === run.projectId
+        ? { ...cur, media, mediaType: media.type || cur.mediaType, duration: heard, processedSeconds: session ? heard : 0, complete: !!session, updatedAt: Date.now() }
+        : cur,
+    )
+    setLive(null)
+    setJob({ phase: 'done', projectId: run.projectId })
+    refreshList()
+    toast({ kind: 'ok', title: 'Recording saved', sub: `${formatClock(heard)} · ${session ? 'transcribed as it played' : 'not transcribed yet'}` })
+  }
+  // Closing the page would lose the recording: ask first.
+  useEffect(() => {
+    if (!live) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [live])
+  const stopLiveRef = useRef(stopLive)
+  useEffect(() => {
+    stopLiveRef.current = stopLive
+  })
+
+  /** Stop and throw the recording away. */
+  const discardLive = async () => {
+    const run = liveRun.current
+    if (!run) return
+    liveRun.current = null
+    void run.session.then((s) => s?.cancel())
+    await run.capture.stop()
+    await deleteProject(run.projectId)
+    setLive(null)
+    setJob({ phase: 'idle', projectId: null })
+    withTransition(() => setProject(null))
+    refreshList()
   }
 
   // Files opened with Hushscribe from the file manager, or shared to it. They
@@ -508,7 +630,9 @@ export default function App() {
     [seek, edit, editCuts, undoRedo],
   )
 
-  const mediaUrl = useMemo(() => (project ? URL.createObjectURL(project.media) : null), [project?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A live recording has no media until it stops; then the URL follows the new recording.
+  const media = project?.media
+  const mediaUrl = useMemo(() => (media?.size ? URL.createObjectURL(media) : null), [media])
   useEffect(() => () => void (mediaUrl && URL.revokeObjectURL(mediaUrl)), [mediaUrl])
 
   const captions = useMemo(() => withDefaults(project?.captions), [project?.captions])
@@ -644,7 +768,7 @@ export default function App() {
   }
   const restoreCuts = () => editCuts(() => NO_CUTS)
   const renderEdited = (mode: RenderMode) => window.dispatchEvent(new CustomEvent(BURN_EVENT, { detail: mode }))
-  const resumable = project && !project.complete && !busy && project.processedSeconds < project.duration
+  const resumable = project && !project.complete && !busy && project.media.size > 0 && project.processedSeconds < project.duration
   const spokenLanguage = project?.language === 'auto' ? project.detectedLanguage : project?.language
   const canTranslate = !!project && project.complete && !busy && project.task !== 'translate' && !project.translatedFrom && !!spokenLanguage && spokenLanguage !== 'en'
   const canTranslateText = !!project && project.complete && !busy && !!spokenLanguage && project.segments.length > 0
@@ -708,6 +832,9 @@ export default function App() {
       !busy && !!project && { id: 'new', label: 'New transcript', icon: Plus, keywords: 'start upload file drop', run: () => withTransition(() => setProject(null)) },
       hasLines && isVideo && !busy && { id: 'burn', label: 'Export MP4 with captions', icon: Film, keywords: 'burn video render', run: () => window.dispatchEvent(new Event(BURN_EVENT)) },
       !!project && busy && job.phase === 'transcribing' && { id: 'stop', label: 'Stop transcribing', icon: Square, run: () => transcriber.cancel() },
+      !busy && !!device && canUseMic() && { id: 'live-mic', label: 'Transcribe the microphone live', icon: Mic, keywords: 'record dictate meeting voice', run: () => void startLive('mic') },
+      !busy && !!device && canShareTab() && { id: 'live-tab', label: 'Transcribe a browser tab live', icon: MonitorUp, keywords: 'share meeting stream video record', run: () => void startLive('tab') },
+      job.phase === 'live' && { id: 'live-stop', label: 'Stop recording', icon: Square, run: () => void stopLive() },
       resumable && { id: 'resume', label: 'Resume transcription', icon: Play, run: () => runJob(project) },
       canTranslate && { id: 'english', label: 'Make an English version', icon: Languages, keywords: 'translate', run: makeEnglishVersion },
       canTranslateText && { id: 'translate', label: 'Translate the transcript…', icon: Languages, keywords: 'language subtitles spanish french german', run: () => setTranslateOpen(true) },
@@ -803,6 +930,7 @@ export default function App() {
             model={model}
             busy={busy}
             onFile={handleFile}
+            onLive={(s) => void startLive(s)}
           />
         ) : (
           <section className="workspace">
@@ -853,6 +981,7 @@ export default function App() {
 
             <div className="player">
               <div className="card media-card">
+                {live && job.projectId === project.id && <LivePanel live={live} onStop={() => void stopLive()} onDiscard={() => void discardLive()} />}
                 {mediaUrl &&
                   (isVideo ? (
                     <CaptionStage
@@ -1013,7 +1142,7 @@ export default function App() {
                   actions={editorActions}
                   issues={issues}
                   speakers={shownSpeakers}
-                  live={job.phase === 'transcribing' && job.projectId === project.id}
+                  live={(job.phase === 'transcribing' || job.phase === 'live') && job.projectId === project.id}
                   cuts={cuts}
                 />
               )}

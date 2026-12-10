@@ -2,7 +2,7 @@ import { Check, CircleAlert, CircleCheck, CirclePause, Clock } from 'lucide-reac
 import { formatClock } from '../lib/export'
 import type { Project } from '../lib/types'
 
-export type Phase = 'idle' | 'decoding' | 'loading' | 'finding' | 'transcribing' | 'done' | 'cancelled' | 'error'
+export type Phase = 'idle' | 'live' | 'decoding' | 'loading' | 'finding' | 'transcribing' | 'done' | 'cancelled' | 'error'
 
 export interface Job {
   phase: Phase
@@ -36,8 +36,17 @@ const mb = (b: number) => (b / 1e6).toFixed(0)
 /** Progress of the current run: a four-step bar, live numbers, then a summary when it finishes. */
 export function JobStatus({ job, project }: { job: Job; project: Project }) {
   const mine = job.projectId === project.id
+  // The live panel shows its own progress.
+  if (mine && job.phase === 'live') return null
   if (!mine || job.phase === 'idle') {
     if (project.complete) return null
+    // A live recording the page was closed on: the text survived, the sound didn't.
+    if (!project.media.size)
+      return (
+        <p className="status job-line">
+          <CircleAlert /> The page closed before this recording was saved. The text heard until then is kept.
+        </p>
+      )
     return (
       <p className="status job-line">
         <Clock /> Transcribed {formatClock(project.processedSeconds)} of {formatClock(project.duration)}.
