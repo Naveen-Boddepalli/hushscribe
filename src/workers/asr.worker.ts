@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
+import { env, LogitsProcessor, LogitsProcessorList, pipeline, type AutomaticSpeechRecognitionPipeline, type Tensor } from '@huggingface/transformers'
+import { wordConfidence } from '../lib/confidence'
 import { SAMPLE_RATE } from '../lib/audio'
 import { detectLanguage } from '../lib/language'
 import { dropRepeats, type RawChunk } from '../lib/segments'
@@ -56,6 +57,58 @@ async function load(model: ModelChoice) {
   })) as AutomaticSpeechRecognitionPipeline
   loadedKey = key
   post({ type: 'ready', device: model.device, loadMs: performance.now() - t0 })
+}
+
+/**
+ * Records how likely Whisper thought each token it chose was. Decoding is
+ * greedy, so the chosen token is the top one; its probability is taken over
+ * text tokens only, before the timestamp rules run, as openai-whisper does.
+ * Each step sees the token chosen at the step before, so the scores are kept
+ * one step.
+ */
+class TokenProbabilities extends LogitsProcessor {
+  readonly chosen: { token: number; p: number }[] = []
+  private textTokens: number
+  private prev: { lse: number; row: Float32Array; length: number } | null = null
+  constructor(textTokens: number) {
+    super()
+    this.textTokens = textTokens
+  }
+  _call(inputIds: bigint[][], logits: Tensor) {
+    const ids = inputIds[0]
+    if (this.prev && ids.length === this.prev.length + 1) {
+      const t = Number(ids[ids.length - 1])
+      if (t < this.textTokens) this.chosen.push({ token: t, p: Math.exp(this.prev.row[t] - this.prev.lse) })
+    }
+    const all = (logits as unknown as Tensor[])[0].data as Float32Array
+    const row = all.slice(0, Math.min(this.textTokens, all.length))
+    let max = -Infinity
+    for (let i = 0; i < row.length; i++) if (row[i] > max) max = row[i]
+    let sum = 0
+    for (let i = 0; i < row.length; i++) sum += Math.exp(row[i] - max)
+    this.prev = { lse: max + Math.log(sum), row, length: ids.length }
+    return logits
+  }
+}
+
+/** Fill in each word's confidence from the tokens Whisper chose. */
+function addConfidence(raw: RawChunk[], chosen: { token: number; p: number }[]) {
+  if (!asr || !chosen.length) return
+  const tok = asr.tokenizer
+  const ids = chosen.map((c) => c.token)
+  const decode = (n: number) => tok.decode(ids.slice(0, n), { skip_special_tokens: true }) as string
+  const tokens = chosen.map((c, i) => ({ end: decode(i + 1).length, p: c.p }))
+  const scores = wordConfidence(raw, decode(ids.length), tokens)
+  raw.forEach((r, i) => {
+    if (scores[i] !== undefined) r.confidence = scores[i]
+  })
+}
+
+/** Id of the end-of-text token: every id below it is text. */
+function endOfText(): number {
+  const config = asr!.model.generation_config as unknown as { eos_token_id?: number | number[] }
+  const eos = Array.isArray(config.eos_token_id) ? config.eos_token_id[0] : config.eos_token_id
+  return eos ?? 50257
 }
 
 /** Below this share of audible audio covered by Silero, treat the file as music. */
@@ -159,15 +212,24 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
     const c = chunks[i]
     const offset = c.start / SAMPLE_RATE
     const end = c.end / SAMPLE_RATE
+    const probabilities = new TokenProbabilities(endOfText())
+    const processors = new LogitsProcessorList()
+    processors.push(probabilities)
     const out = await asr(audio.subarray(c.start, c.end), {
       return_timestamps: 'word',
       task: msg.task,
       language,
+      logits_processor: processors,
       // The prompt replaces the usual start tokens (it already holds language and task).
       ...(prompt ? { decoder_input_ids: prompt } : {}),
     } as never)
     const result = Array.isArray(out) ? out[0] : out
     const raw = (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]
+    try {
+      addConfidence(raw, probabilities.chosen)
+    } catch (err) {
+      console.warn('Could not measure word confidence', err)
+    }
     const segments = dropRepeats(groupWords(wordsFromChunks(raw, offset, end), msg.rules), last)
     if (segments.length) last = segments[segments.length - 1]
     post({ type: 'segments', jobId, segments, chunkIndex: i, audioDone: end })

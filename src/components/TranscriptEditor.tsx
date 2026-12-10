@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { isCut, lineCut, type Cut } from '../lib/cuts'
 import { formatClock } from '../lib/export'
 import { wordOffsets } from '../lib/find'
+import { UNSURE, wordCore } from '../lib/confidence'
 import { newId } from '../lib/segments'
 import type { Issue } from '../lib/rules'
 import { speakerColor, turnStart } from '../lib/speakers'
@@ -39,6 +40,10 @@ interface Props {
   live?: boolean
   /** Parts of the recording left out of the edited version. */
   cuts?: Cut[]
+  /** Underline the words Whisper was unsure of. */
+  unsure?: boolean
+  /** Select this word and bring it into view (stepping through unsure words). */
+  pick?: { id: string; index: number; n: number } | null
 }
 
 const NO_CUTS: Cut[] = []
@@ -50,7 +55,7 @@ const HighlightCtor = (globalThis as { Highlight?: new (...r: Range[]) => unknow
 
 type Focus = { id: string; offset: number }
 
-export function TranscriptEditor({ segments, activeId, follow, actions, issues, speakers, live, cuts = NO_CUTS }: Props) {
+export function TranscriptEditor({ segments, activeId, follow, actions, issues, speakers, live, cuts = NO_CUTS, unsure = false, pick = null }: Props) {
   const listRef = useRef<HTMLOListElement>(null)
 
   // Strike through the cut words of partly cut lines (whole lines are styled by class).
@@ -73,6 +78,55 @@ export function TranscriptEditor({ segments, activeId, follow, actions, issues, 
     highlights.set('cut', new HighlightCtor(...ranges))
     return () => void highlights.delete('cut')
   }, [segments, cuts])
+
+  /** The text node of a line, if it still shows the line's text. */
+  const textNode = useCallback((s: Segment) => {
+    const node = listRef.current?.querySelector(`[data-id="${s.id}"] .text`)?.firstChild
+    return node?.nodeType === Node.TEXT_NODE && node.textContent === s.text ? node : null
+  }, [])
+
+  // Underline the words Whisper was unsure of, leaving out cut ones.
+  useEffect(() => {
+    if (!highlights || !HighlightCtor) return
+    if (!unsure) return void highlights.delete('unsure')
+    const ranges: Range[] = []
+    for (const s of segments) {
+      if (!s.words?.some((w) => w.confidence !== undefined && w.confidence < UNSURE)) continue
+      const node = textNode(s)
+      if (!node) continue
+      for (const o of wordOffsets(s.text, s.words)) {
+        if (o.word.confidence === undefined || o.word.confidence >= UNSURE || isCut(cuts, o.word.start, o.word.end)) continue
+        const core = wordCore(s.text, o.from, o.to)
+        const r = document.createRange()
+        r.setStart(node, core.from)
+        r.setEnd(node, core.to)
+        ranges.push(r)
+      }
+    }
+    highlights.set('unsure', new HighlightCtor(...ranges))
+    return () => void highlights.delete('unsure')
+  }, [segments, cuts, unsure, textNode])
+
+  // Select the picked word, so typing replaces it.
+  useEffect(() => {
+    if (!pick) return
+    const s = segments.find((x) => x.id === pick.id)
+    const node = s && textNode(s)
+    const o = s?.words && wordOffsets(s.text, s.words).find((x) => x.word === s.words![pick.index])
+    if (!node || !o) return
+    const el = node.parentElement as HTMLElement
+    el.focus({ preventScroll: true })
+    const core = wordCore(s.text, o.from, o.to)
+    const r = document.createRange()
+    r.setStart(node, core.from)
+    r.setEnd(node, core.to)
+    const sel = window.getSelection()
+    sel?.removeAllRanges()
+    sel?.addRange(r)
+    el.closest('.seg')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    // Only when picked, not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick])
   const pendingFocus = useRef<Focus | null>(null)
   const setFocus = useCallback((f: Focus) => void (pendingFocus.current = f), [])
 

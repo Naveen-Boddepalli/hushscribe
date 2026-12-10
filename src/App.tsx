@@ -1,5 +1,5 @@
-import { ArrowDown, AudioLines, Braces, Captions, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Mic, Monitor, MonitorUp, Moon, Palette, Pause, Play, Plus, Redo2, RotateCcw, Scissors, Search, Sparkles, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, AudioLines, Braces, Captions, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Mic, Monitor, MonitorUp, Moon, Palette, Pause, Play, Plus, Redo2, RotateCcw, Scissors, Search, Sparkles, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { flushSync } from 'react-dom'
 import { BURN_EVENT, BurnButton } from './components/BurnButton'
 import { CaptionPanel } from './components/CaptionPanel'
@@ -22,7 +22,8 @@ import { canShareTab, canUseMic, LiveCapture, openSource, type LiveSource } from
 import { LiveSession } from './lib/liveSession'
 import { recordingName } from './lib/live'
 import { remux } from './lib/remux'
-import { cutSegments, editedDuration, normalizeCuts, pauseCuts, toggleCut, totalCut, type Cut } from './lib/cuts'
+import { cutSegments, editedDuration, isCut, normalizeCuts, pauseCuts, toggleCut, totalCut, type Cut } from './lib/cuts'
+import { markChecked, nextUnsure, unsureWords, type UnsureWord } from './lib/confidence'
 import type { RenderMode } from './lib/burn'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
 import { deleteProject, getProject, listProjects, requestPersistence, saveProject, type ProjectSummary } from './lib/db'
@@ -94,6 +95,9 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(0)
   /** Play the edited version, jumping over cut parts. */
   const [skipCuts, setSkipCuts] = useState(true)
+  const [showUnsure, setShowUnsure] = useState(storedSetting('unsure') !== 'off')
+  /** The unsure word last stepped to, and a counter so stepping to it again re-selects it. */
+  const [pickedRaw, setPicked] = useState<(UnsureWord & { n: number; project: string }) | null>(null)
   /** Subtitle and document exports leave out the cut parts. */
   const [matchEdited, setMatchEdited] = useState(true)
   const [follow, setFollow] = useState(true)
@@ -542,6 +546,7 @@ export default function App() {
     }
   }, [needsPeaks, projectId])
 
+  const stepUnsureRef = useRef<(dir: 1 | -1) => void>(() => {})
   // App-wide shortcuts. Lines and fields handle their own keys while you type in them.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -557,6 +562,12 @@ export default function App() {
       if (mod && k === 'f' && latest.current) {
         e.preventDefault()
         setFindOpen(true)
+        return
+      }
+      // Step through unsure words, even while editing one.
+      if (e.key === 'F8' && !mod) {
+        e.preventDefault()
+        stepUnsureRef.current(e.shiftKey ? -1 : 1)
         return
       }
       if (isTyping(e.target)) return
@@ -767,6 +778,58 @@ export default function App() {
     toast({ kind: 'ok', title: `Shortened ${add.length} pause${add.length === 1 ? '' : 's'}`, sub: `${saved.toFixed(1)} s shorter · ${MOD}Z undoes it` })
   }
   const restoreCuts = () => editCuts(() => NO_CUTS)
+
+  // Words Whisper was unsure of, leaving out cut ones.
+  const unsure = useMemo(() => unsureWords(project?.segments ?? []).filter((u) => !isCut(cuts, u.start, u.end)), [project?.segments, cuts])
+  // The pick only counts while its word is still unsure, in this project.
+  const picked = pickedRaw && pickedRaw.project === project?.id && unsure.some((u) => u.id === pickedRaw.id && u.index === pickedRaw.index) ? pickedRaw : null
+  const unsureRef = useRef(unsure)
+  const pickedRef = useRef(picked)
+  const projectIdRef = useRef(project?.id)
+  useLayoutEffect(() => {
+    unsureRef.current = unsure
+    pickedRef.current = picked
+    projectIdRef.current = project?.id
+  })
+  const clipEnd = useRef<number | null>(null)
+  /** Select the next (or previous) unsure word and play it with a little around it. */
+  const goToUnsure = useCallback((u: UnsureWord | null) => {
+    if (!u) return
+    setShowUnsure(true)
+    setPicked((p) => ({ ...u, n: (p?.n ?? 0) + 1, project: projectIdRef.current ?? '' }))
+    const m = mediaRef.current
+    if (!m) return
+    m.currentTime = Math.max(0, u.start - 0.8)
+    clipEnd.current = u.end + 0.6
+    void m.play()
+  }, [])
+  const stepUnsure = useCallback(
+    (dir: 1 | -1) => {
+      const from = pickedRef.current?.start ?? (mediaRef.current?.currentTime ?? 0) - (dir === 1 ? 0.02 : -0.02)
+      goToUnsure(nextUnsure(unsureRef.current, from, dir))
+    },
+    [goToUnsure],
+  )
+  // Stop the clip shortly after the word.
+  useEffect(() => {
+    if (clipEnd.current !== null && currentTime >= clipEnd.current) {
+      clipEnd.current = null
+      mediaRef.current?.pause()
+    }
+  }, [currentTime])
+  /** The picked word is right as it is: stop marking it, and go to the next. */
+  const confirmPicked = () => {
+    const p = pickedRef.current
+    if (!p) return
+    edit((segs) => markChecked(segs, p.id, p.index))
+    setPicked(null)
+    const rest = unsureRef.current.filter((u) => !(u.id === p.id && u.index === p.index))
+    goToUnsure(nextUnsure(rest, p.start - 0.02, 1))
+  }
+  useLayoutEffect(() => {
+    stepUnsureRef.current = stepUnsure
+  }, [stepUnsure])
+  useEffect(() => storeSetting('unsure', showUnsure ? 'on' : 'off'), [showUnsure])
   const renderEdited = (mode: RenderMode) => window.dispatchEvent(new CustomEvent(BURN_EVENT, { detail: mode }))
   const resumable = project && !project.complete && !busy && project.media.size > 0 && project.processedSeconds < project.duration
   const spokenLanguage = project?.language === 'auto' ? project.detectedLanguage : project?.language
@@ -836,6 +899,8 @@ export default function App() {
       !busy && !!device && canShareTab() && { id: 'live-tab', label: 'Transcribe a browser tab live', icon: MonitorUp, keywords: 'share meeting stream video record', run: () => void startLive('tab') },
       job.phase === 'live' && { id: 'live-stop', label: 'Stop recording', icon: Square, run: () => void stopLive() },
       resumable && { id: 'resume', label: 'Resume transcription', icon: Play, run: () => runJob(project) },
+      unsure.length > 0 && { id: 'unsure-next', label: 'Next unsure word', keys: 'F8', icon: CircleHelp, keywords: 'confidence check proofread wrong mistake', run: () => stepUnsure(1) },
+      unsure.length > 0 && { id: 'unsure-show', label: showUnsure ? 'Stop underlining unsure words' : 'Underline unsure words', icon: CircleHelp, keywords: 'confidence', run: () => setShowUnsure((v) => !v) },
       canTranslate && { id: 'english', label: 'Make an English version', icon: Languages, keywords: 'translate', run: makeEnglishVersion },
       canTranslateText && { id: 'translate', label: 'Translate the transcript…', icon: Languages, keywords: 'language subtitles spanish french german', run: () => setTranslateOpen(true) },
     ])
@@ -1108,6 +1173,24 @@ export default function App() {
                     </button>
                   </span>
                 ) : null}
+                {unsure.length > 0 && (
+                  <span className={`unsure-summary${showUnsure ? '' : ' off'}`}>
+                    <button className="ghost sm" onClick={() => setShowUnsure((v) => !v)} aria-pressed={showUnsure} title={showUnsure ? 'Stop underlining words Whisper was unsure of' : 'Underline words Whisper was unsure of'}>
+                      <CircleHelp /> {unsure.length} unsure
+                    </button>
+                    <button className="ghost icon sm" onClick={() => stepUnsure(-1)} title="Previous unsure word (⇧F8)" aria-label="Previous unsure word">
+                      <ChevronLeft />
+                    </button>
+                    <button className="ghost icon sm" onClick={() => stepUnsure(1)} title="Next unsure word: selects it and plays it (F8)" aria-label="Next unsure word">
+                      <ChevronRight />
+                    </button>
+                    {picked && (
+                      <button className="ghost icon sm" onClick={confirmPicked} title="This word is right: stop marking it" aria-label="Mark as right">
+                        <Check />
+                      </button>
+                    )}
+                  </span>
+                )}
                 {project.segments.length > 0 && !busy && (
                   <button className="ghost sm" onClick={shortenPauses} title="Cut every pause over a second down to 0.4 s, including silence at the start and end">
                     <Scissors /> Shorten pauses
@@ -1144,6 +1227,8 @@ export default function App() {
                   speakers={shownSpeakers}
                   live={(job.phase === 'transcribing' || job.phase === 'live') && job.projectId === project.id}
                   cuts={cuts}
+                  unsure={showUnsure}
+                  pick={picked}
                 />
               )}
             </div>

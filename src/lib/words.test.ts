@@ -81,6 +81,12 @@ describe('retextWords', () => {
     expect(r[3].end).toBeCloseTo(1.15)
   })
 
+  it('keeps how sure Whisper was only for words left exactly as they were', () => {
+    const sure = w.map((x, i) => ({ ...x, confidence: [0.9, 0.3, 0.8, 0.2][i] }))
+    const r = retextWords(sure, 'the Quick brown box', 0, 1.15)
+    expect(r.map((x) => x.confidence)).toEqual([0.9, undefined, 0.8, undefined])
+  })
+
   it('handles inserted and deleted words', () => {
     const r = retextWords(w, 'the very quick fox', 0, 1.15)
     expect(r.map((x) => x.text.trim())).toEqual(['the', 'very', 'quick', 'fox'])

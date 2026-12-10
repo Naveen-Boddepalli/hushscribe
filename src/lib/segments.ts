@@ -6,6 +6,8 @@ export const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36
 export interface RawChunk {
   timestamp: [number, number | null]
   text: string
+  /** Mean probability of the word's tokens, when measured. */
+  confidence?: number
 }
 
 const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()

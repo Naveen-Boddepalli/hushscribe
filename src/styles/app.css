@@ -397,6 +397,13 @@ select.spk-mini { margin-left: 0; font-weight: 550; font-size: 12px; max-width: 
 .cut-summary { display: inline-flex; align-items: center; gap: 8px; padding: 0 2px 0 8px; height: 26px; border-radius: 999px; color: var(--text-2); background: var(--err-soft); }
 .cut-summary > svg { width: 13px; height: 13px; color: var(--err); }
 .cut-summary .check { font-size: 12px; gap: 5px; }
+/* Words Whisper was unsure of: a dotted underline, so they read as "check me", not as errors. */
+::highlight(unsure) { text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--warn); background-color: var(--warn-soft); }
+.unsure-summary { display: inline-flex; align-items: center; gap: 0; height: 26px; padding: 0 2px; border-radius: 999px; background: var(--warn-soft); }
+.unsure-summary > button:first-child { color: var(--text-2); }
+.unsure-summary > button:first-child svg { color: var(--warn); }
+.unsure-summary.off { background: transparent; }
+.unsure-summary.off > button:first-child svg { color: var(--text-3); }
 .editor-head button svg { width: 13px; height: 13px; }
 .editor-head button.sm { height: 24px; padding: 0 8px; font-size: 12px; gap: 5px; }
 .editor-head button.icon.sm { width: 24px; padding: 0; }

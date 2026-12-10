@@ -7,6 +7,11 @@ export interface Word {
   text: string
   start: number
   end: number
+  /**
+   * How sure Whisper was of this word, 0–1 (src/lib/confidence.ts). Missing on
+   * words typed by hand and on transcripts made before it was measured.
+   */
+  confidence?: number
 }
 
 /** One line of transcript with times in seconds. */

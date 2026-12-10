@@ -25,6 +25,7 @@ const GROUPS: [string, [string[], string][]][] = [
       [['Del'], 'At the end of a line: join the next one'],
       [['Esc'], 'Cancel the edit to this line'],
       [[shift, MOD, 'X'], 'Cut the selected words from the video (the whole line with nothing selected); again to put them back'],
+      [['F8'], 'Select and play the next word Whisper was unsure of (⇧F8 for the previous); type to fix it'],
     ],
   ],
   [

@@ -9,7 +9,7 @@ export function wordsFromChunks(raw: RawChunk[], offset: number, chunkEnd: numbe
     if (!r.text.trim()) continue
     const start = Math.min(chunkEnd, offset + (r.timestamp[0] ?? 0))
     const end = Math.min(chunkEnd, offset + (r.timestamp[1] ?? r.timestamp[0] ?? chunkEnd - offset))
-    out.push({ text: r.text, start, end: Math.max(start, end) })
+    out.push({ text: r.text, start, end: Math.max(start, end), ...(r.confidence !== undefined ? { confidence: r.confidence } : null) })
   }
   return out
 }
@@ -87,7 +87,9 @@ export function retextWords(words: Word[], text: string, start: number, end: num
   const out: Array<Word | null> = new Array(tokens.length).fill(null)
   for (let i = 0, j = 0; i < a.length && j < b.length; ) {
     if (a[i] === b[j] && a[i]) {
-      out[j] = { text: spaced(tokens[j], j), start: words[i].start, end: words[i].end }
+      // Same word: keep its times, and how sure Whisper was if it's spelled exactly the same.
+      const same = words[i].text.trim() === tokens[j]
+      out[j] = { text: spaced(tokens[j], j), start: words[i].start, end: words[i].end, ...(same && words[i].confidence !== undefined ? { confidence: words[i].confidence } : null) }
       i++
       j++
     } else if (dp[i + 1][j] >= dp[i][j + 1]) i++

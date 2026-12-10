@@ -58,6 +58,12 @@ The worker only runs the models; the window, clustering and assignment maths is 
 2. **Opus-MT** in `src/workers/translate.worker.ts` (Transformers.js, WASM, 8-bit, batches of 8 lines). `opusRoute` uses a direct model when one exists, otherwise two models through English. Multi-target models get the sentence-initial `>>id<<` token they need (Chinese, Arabic, and Portuguese through the Romance model).
 3. Otherwise the language is listed but can't be started, and the dialog says why.
 
+## Word confidence
+
+Each word carries how sure Whisper was of it (`Word.confidence`, 0–1). The ASR worker passes Whisper a small logits processor (`TokenProbabilities` in `src/workers/asr.worker.ts`) that does nothing to the scores. It only records, for each text token decoding picks, its probability among text tokens. That is taken before the timestamp rules run, as openai-whisper does. Decoding is greedy, so the chosen token is the top one. `wordConfidence` (`src/lib/confidence.ts`) then lines the tokens up with Whisper's words by their position in the decoded text, and gives each word the mean of the tokens that spell it.
+
+Words under 0.6 are underlined with the CSS Custom Highlight API, so the editable text stays plain. F8 and the header chip step through them. Each is selected without its punctuation, so typing replaces just the word, and the player plays it with a little either side. Marking a word right sets it to 1, undoably. Editing keeps a word's confidence only while it's spelled exactly the same (`retextWords`), so a fixed word stops being marked. Translations and words typed by hand have none. On a clear recording most words come back above 0.9; names Whisper hasn't heard tend to fall near or below the line.
+
 ## Live transcription
 
 The start screen and ⌘K can transcribe the microphone or a shared tab as it happens. The project is made when recording starts, and lines are added to it as they're heard, so the editor, timeline and panels work as usual meanwhile.
