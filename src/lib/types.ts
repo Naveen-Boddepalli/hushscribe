@@ -51,7 +51,7 @@ export const DEFAULT_RULES: SubtitleRules = {
   maxCps: 20,
 }
 
-export type ModelTier = 'fast' | 'balanced' | 'best'
+export type ModelTier = 'instant' | 'fast' | 'balanced' | 'best'
 export type Device = 'webgpu' | 'wasm'
 
 export interface Project {

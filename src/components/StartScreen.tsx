@@ -1,6 +1,6 @@
-import { Check, ChevronRight, Cpu, Gauge, Infinity as InfinityIcon, Lock, Mic, MonitorUp, Scale, SlidersHorizontal, Sparkles, WifiOff, Zap } from 'lucide-react'
+import { Check, ChevronRight, Cpu, Gauge, Infinity as InfinityIcon, Lock, Mic, MonitorUp, Rabbit, Scale, SlidersHorizontal, Sparkles, WifiOff, Zap } from 'lucide-react'
 import { canShareTab, canUseMic, type LiveSource } from '../lib/liveCapture'
-import { defaultTier, LANGUAGES, modelFor, type DeviceInfo, type ModelChoice } from '../lib/models'
+import { defaultTier, instantCan, LANGUAGES, modelFor, type DeviceInfo, type ModelChoice } from '../lib/models'
 import type { ModelTier } from '../lib/types'
 import { Dropzone } from './Dropzone'
 
@@ -24,14 +24,15 @@ interface Props {
 }
 
 const TIERS: { tier: ModelTier; icon: typeof Zap; speed: number; accuracy: number }[] = [
-  { tier: 'fast', icon: Zap, speed: 3, accuracy: 1 },
-  { tier: 'balanced', icon: Scale, speed: 2, accuracy: 2 },
-  { tier: 'best', icon: Sparkles, speed: 1, accuracy: 3 },
+  { tier: 'instant', icon: Rabbit, speed: 4, accuracy: 2 },
+  { tier: 'fast', icon: Zap, speed: 3, accuracy: 2 },
+  { tier: 'balanced', icon: Scale, speed: 2, accuracy: 3 },
+  { tier: 'best', icon: Sparkles, speed: 1, accuracy: 4 },
 ]
 
 const Meter = ({ n }: { n: number }) => (
   <span className="meter" aria-hidden>
-    {[1, 2, 3].map((i) => (
+    {[1, 2, 3, 4].map((i) => (
       <i key={i} className={i <= n ? 'on' : ''} />
     ))}
   </span>
@@ -155,6 +156,13 @@ export function StartScreen({ device, tier, onTier, language, onLanguage, task, 
             </div>
           </div>
 
+          {tier === 'instant' && !instantCan(task, language) && (
+            <p className="setup-note">
+              <Rabbit />
+              Instant knows only English{task === 'translate' ? ' and can’t translate' : language === 'auto' ? ' and can’t detect a language' : ''}, so Fast (Whisper base) is used.
+              {task !== 'translate' && language === 'auto' && ' Set the language to English to use it.'}
+            </p>
+          )}
           {task === 'translate' && (
             <p className="setup-note">
               <Sparkles />
@@ -172,7 +180,10 @@ export function StartScreen({ device, tier, onTier, language, onLanguage, task, 
               placeholder={'One per line or comma separated, e.g.\nAna Lopez, Hushscribe, ONNX'}
               onChange={(e) => onVocabulary(e.target.value)}
             />
-            <p className="hint">Whisper sees these before it listens, so it spells them your way. It nudges, it doesn’t force.</p>
+            <p className="hint">
+              Whisper sees these before it listens, so it spells them your way. It nudges, it doesn’t force.
+              {tier === 'instant' && ' Instant doesn’t use them; your rules still apply.'}
+            </p>
           </details>
 
           {model && (

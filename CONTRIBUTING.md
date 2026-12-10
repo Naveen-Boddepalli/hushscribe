@@ -61,6 +61,7 @@ The service worker that makes the app work offline is only registered in product
 | `npm test` | Unit tests with Vitest |
 | `npm run test:e2e` | Build, then run the offline privacy test in Google Chrome |
 | `npm run test:launch` | Build, then check that shared and "Open with" files open as new transcripts (Google Chrome) |
+| `npm run test:instant` | Build, then transcribe the fixture clip with Instant (Moonshine) on the GPU and CPU, compare its word times with Whisper's, check the English-only fallback, and transcribe live with it (Google Chrome) |
 | `npm run test:confidence` | Build, then transcribe the fixture clip and check every word has a confidence, and that unsure words can be stepped through, marked right and fixed (Google Chrome) |
 | `npm run test:live` | Build, then transcribe Chrome's fake microphone and a stand-in tab live, and check the recordings are kept (Google Chrome) |
 | `npm run test:cuts` | Build, then cut a line and a word from a synthetic 8-second video and check playback and every export leave them out (Google Chrome) |
@@ -107,6 +108,13 @@ npm run lint && npm run build && npm test
 - `BROWSER=firefox` or `BROWSER=webkit` to use Playwright's Firefox or WebKit. Install them first with `npx playwright install firefox webkit`.
 
 **The launch test** (`npm run test:launch`) uses the same browser profile. It posts the clip to the share target the way a phone's share sheet does, then reloads with a stand-in `launchQueue` (Chrome only fills the real one when the operating system launches the installed app). Both files must transcribe. It runs in Chrome only, because Firefox and Safari don't support these manifest features.
+
+**The Instant test** (`npm run test:instant`) transcribes the fixture clip with Whisper base for reference, then with Instant on the graphics card and, with WebGPU hidden, on the CPU. Each time it checks:
+- the text;
+- that every word has a time and a confidence;
+- that the word times are within 0.35 s of Whisper's (median) and 0.9 s (worst).
+
+It also checks the settings: picking Instant sets the language to English, and Hindi or a translation falls back to Fast. Finally it transcribes Chrome's fake microphone live with Instant.
 
 **The confidence test** (`npm run test:confidence`) transcribes the fixture clip with the real model and checks every word comes back with a confidence between 0 and 1, most of them high. So there's always something to step through, it marks the three least sure words unsure if fewer are below the line on their own. It then checks:
 - they're underlined and counted;

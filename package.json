@@ -31,6 +31,7 @@
     "test:cuts": "npm run build && node e2e/cuts.mjs",
     "test:live": "npm run build && node e2e/live.mjs",
     "test:confidence": "npm run build && node e2e/confidence.mjs",
+    "test:instant": "npm run build && node e2e/instant.mjs",
     "bench": "npm run build && node e2e/bench.mjs",
     "media:readme": "node scripts/readme-media.mjs"
   },

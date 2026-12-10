@@ -59,6 +59,7 @@ It's built for recordings you can't or don't want to share: interviews with sour
 
 ### 🎙️ Transcribe
 - **OpenAI Whisper** in three sizes (Fast, Balanced, Best). The app picks one for your device and shows the download size first.
+- **Instant**, for English: [Moonshine](https://huggingface.co/UsefulSensors/moonshine-base) base, a 63–154 MB download that's faster than the Fast model and quick on a computer with no WebGPU. It suits live transcription. It knows only English, so for another language or a translation the app uses Fast instead.
 - **About 100 languages**, detected automatically, with **word-level timings**.
 - **Custom words**: list names and jargon, and Whisper is prompted to spell them your way.
 - **Translate** any supported language into English with Whisper, or **translate the finished transcript into up to 30 languages**, keeping every line's timing and speaker, so you get subtitles in another language. It runs on your device: Chrome's built-in translator where available, otherwise an [Opus-MT](https://github.com/Helsinki-NLP/Opus-MT) model.
@@ -170,6 +171,8 @@ Measured on a Mac with WebGPU in Chrome, on clean speech. Recordings with backgr
 | **Balanced**: Whisper small | ~299 MB | **5.6×** (50 s) | 0.3% |
 | **Best**: Whisper large-v3 turbo | ~564 MB | **4.8×** (58 s) | 0.1% |
 
+Instant isn't in that table yet. On the 5.7-second test clip it took 3.3 s, where Whisper base took 5–6 s, both including loading the model. Its word times came within 0.3 s of Whisper's.
+
 | Other steps | Time |
 | --- | --- |
 | Finding speakers, 1:46 interview | ~4 s (voice prints on WebGPU) |
@@ -237,6 +240,7 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 Models run in your browser and are downloaded from Hugging Face on first use:
 
 - [Whisper](https://github.com/openai/whisper) (MIT), ONNX exports by onnx-community
+- [Moonshine](https://huggingface.co/UsefulSensors/moonshine-base) by Useful Sensors (MIT), ONNX export by onnx-community, for the Instant model
 - [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
 - [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT), ONNX export by onnx-community
 - [WeSpeaker ResNet34-LM](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); ONNX export by onnx-community

@@ -7,7 +7,8 @@ import { dropRepeats, type RawChunk } from '../lib/segments'
 import { groupWords, wordsFromChunks } from '../lib/words'
 import type { ModelChoice } from '../lib/models'
 import { chunkAudio, type Chunk } from '../lib/chunk'
-import { audibleCoverage, chunkBySpeech } from '../lib/vad'
+import { audibleCoverage, chunkBySpeech, speechRegions } from '../lib/vad'
+import { spreadWords } from '../lib/spread'
 import { speechProbabilities } from './vad'
 import { parseVocabulary, promptText, promptTokens } from '../lib/vocabulary'
 import type { ChunkMethod, FromWorker, ToWorker } from './protocol'
@@ -22,6 +23,7 @@ env.allowLocalModels = false
 
 let asr: AutomaticSpeechRecognitionPipeline | null = null
 let loadedKey = ''
+let family: ModelChoice['family'] = 'whisper'
 const cancelled = new Set<number>()
 
 const post = (msg: FromWorker, transfer: Transferable[] = []) => self.postMessage(msg, transfer)
@@ -56,6 +58,7 @@ async function load(model: ModelChoice) {
     },
   })) as AutomaticSpeechRecognitionPipeline
   loadedKey = key
+  family = model.family ?? 'whisper'
   post({ type: 'ready', device: model.device, loadMs: performance.now() - t0 })
 }
 
@@ -69,16 +72,19 @@ async function load(model: ModelChoice) {
 class TokenProbabilities extends LogitsProcessor {
   readonly chosen: { token: number; p: number }[] = []
   private textTokens: number
+  private special: ReadonlySet<number>
   private prev: { lse: number; row: Float32Array; length: number } | null = null
-  constructor(textTokens: number) {
+  /** Ids from textTokens up are not text (Whisper's timestamps); nor are the special ones. */
+  constructor(textTokens: number, special: ReadonlySet<number> = new Set()) {
     super()
     this.textTokens = textTokens
+    this.special = special
   }
   _call(inputIds: bigint[][], logits: Tensor) {
     const ids = inputIds[0]
     if (this.prev && ids.length === this.prev.length + 1) {
       const t = Number(ids[ids.length - 1])
-      if (t < this.textTokens) this.chosen.push({ token: t, p: Math.exp(this.prev.row[t] - this.prev.lse) })
+      if (t < this.prev.row.length && !this.special.has(t)) this.chosen.push({ token: t, p: Math.exp(this.prev.row[t] - this.prev.lse) })
     }
     const all = (logits as unknown as Tensor[])[0].data as Float32Array
     const row = all.slice(0, Math.min(this.textTokens, all.length))
@@ -104,6 +110,12 @@ function addConfidence(raw: RawChunk[], chosen: { token: number; p: number }[]) 
   })
 }
 
+/** A recorder for the loaded model: Whisper's text tokens, or Moonshine's whole vocabulary less its special tokens. */
+function newProbabilities(): TokenProbabilities {
+  if (family === 'moonshine') return new TokenProbabilities(Infinity, new Set((asr!.tokenizer as unknown as { all_special_ids: number[] }).all_special_ids))
+  return new TokenProbabilities(endOfText())
+}
+
 /** Id of the end-of-text token: every id below it is text. */
 function endOfText(): number {
   const config = asr!.model.generation_config as unknown as { eos_token_id?: number | number[] }
@@ -120,12 +132,15 @@ const MIN_AUDIBLE_SECONDS = 5
  * Find speech with Silero VAD; fall back to the energy splitter if it fails
  * or misses most of the audible audio.
  */
-async function planChunks(jobId: number, audio: Float32Array): Promise<Chunk[] | null> {
+async function planChunks(jobId: number, audio: Float32Array): Promise<{ chunks: Chunk[]; probs: Float32Array | null } | null> {
   const t0 = performance.now()
   let chunks: Chunk[]
+  let probs: Float32Array | null = null
+  // Moonshine has no timestamps: phrase-sized chunks keep its word times close.
+  const sizes = family === 'moonshine' ? { maxSeconds: 12, minSeconds: 3, breakSeconds: 0.6 } : {}
   let method: ChunkMethod = 'silero'
   try {
-    const probs = await speechProbabilities(
+    probs = await speechProbabilities(
       audio,
       (progress) => post({ type: 'vad', jobId, progress }),
       () => cancelled.has(jobId),
@@ -138,19 +153,21 @@ async function planChunks(jobId: number, audio: Float32Array): Promise<Chunk[] |
     if (audibleSeconds >= MIN_AUDIBLE_SECONDS && coverage < MIN_SPEECH_COVERAGE) {
       console.info(`Silero found speech in ${Math.round(coverage * 100)}% of ${audibleSeconds.toFixed(1)} s of sound (music?), using energy-based chunking`)
       method = 'energy'
-      chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE }).filter((c) => !c.silent)
+      chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE, ...sizes }).filter((c) => !c.silent)
+      probs = null
     } else {
       // Otherwise keep Silero's speech, carried on through held sung notes.
-      chunks = chunkBySpeech(probs, audio.length, { sampleRate: SAMPLE_RATE }, audio)
+      chunks = chunkBySpeech(probs, audio.length, { sampleRate: SAMPLE_RATE, ...sizes }, audio)
     }
   } catch (err) {
     console.warn('Silero VAD unavailable, using energy-based chunking', err)
     method = 'energy'
-    chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE }).filter((c) => !c.silent)
+    chunks = chunkAudio(audio, { sampleRate: SAMPLE_RATE, ...sizes }).filter((c) => !c.silent)
+    probs = null
   }
   const speechSeconds = chunks.reduce((s, c) => s + c.end - c.start, 0) / SAMPLE_RATE
   post({ type: 'chunks', jobId, method, count: chunks.length, speechSeconds, vadMs: performance.now() - t0 })
-  return chunks
+  return { chunks, probs }
 }
 
 /** Decoder start tokens carrying the user's vocabulary, or undefined for none. */
@@ -188,15 +205,22 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
     post({ type: 'done', jobId, cancelled: wasCancelled })
   }
 
-  const planned = await planChunks(jobId, audio)
-  if (!planned) return finish(true)
+  const plan = await planChunks(jobId, audio)
+  if (!plan) return finish(true)
+  const planned = plan.chunks
+  // Where Silero heard speech, finely, for placing Moonshine's words.
+  const speech = family === 'moonshine' && plan.probs ? speechRegions(plan.probs, audio.length, { sampleRate: SAMPLE_RATE, padSeconds: 0.08, minSilenceSeconds: 0.2 }) : []
   // Resume: drop chunks already done, trim one that straddles the resume point.
   const from = Math.round(msg.fromSeconds * SAMPLE_RATE)
   const chunks = planned
     .filter((c) => c.end > from + 160)
     .map((c) => (c.start < from ? { ...c, start: from } : c))
 
-  if (language === 'auto') {
+  if (family === 'moonshine') {
+    // English only (the app picks Whisper for anything else).
+    if (language !== 'en') post({ type: 'language', jobId, code: 'en' })
+    language = 'en'
+  } else if (language === 'auto') {
     // Detect once from the first speech chunk, then keep it for the whole
     // file so the transcript doesn't flip languages mid-way.
     const first = chunks[0]
@@ -205,26 +229,30 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
     post({ type: 'language', jobId, code: language })
   }
 
-  const prompt = vocabularyPrompt(msg.vocabulary, language, msg.task)
+  const prompt = family === 'whisper' ? vocabularyPrompt(msg.vocabulary, language, msg.task) : undefined
 
   for (let i = 0; i < chunks.length; i++) {
     if (cancelled.has(jobId)) return finish(true)
     const c = chunks[i]
     const offset = c.start / SAMPLE_RATE
     const end = c.end / SAMPLE_RATE
-    const probabilities = new TokenProbabilities(endOfText())
+    const probabilities = newProbabilities()
     const processors = new LogitsProcessorList()
     processors.push(probabilities)
-    const out = await asr(audio.subarray(c.start, c.end), {
-      return_timestamps: 'word',
-      task: msg.task,
-      language,
-      logits_processor: processors,
-      // The prompt replaces the usual start tokens (it already holds language and task).
-      ...(prompt ? { decoder_input_ids: prompt } : {}),
-    } as never)
-    const result = Array.isArray(out) ? out[0] : out
-    const raw = (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]
+    let raw: RawChunk[]
+    if (family === 'moonshine') {
+      const length = end - offset
+      const out = await asr(audio.subarray(c.start, c.end), {
+        // About 6.5 tokens a second of speech is plenty; the cap stops a loop on noise.
+        max_new_tokens: Math.ceil(length * 6.5) + 4,
+        logits_processor: processors,
+      } as never)
+      const text = (Array.isArray(out) ? out[0] : out).text as string
+      const inChunk = speech
+        .filter(([s, e]) => e > c.start && s < c.end)
+        .map(([s, e]) => [Math.max(s, c.start) / SAMPLE_RATE - offset, Math.min(e, c.end) / SAMPLE_RATE - offset] as [number, number])
+      raw = spreadWords(text, inChunk, length)
+    } else raw = await whisperChunk(audio.subarray(c.start, c.end), msg.task, language, processors, prompt)
     try {
       addConfidence(raw, probabilities.chosen)
     } catch (err) {
@@ -237,6 +265,20 @@ async function transcribe(msg: Extract<ToWorker, { type: 'transcribe' }>) {
   // Mark trailing silence (or an all-silent file) as processed.
   post({ type: 'segments', jobId, segments: [], chunkIndex: chunks.length, audioDone: audio.length / SAMPLE_RATE })
   finish(false)
+}
+
+/** One chunk through Whisper, with word timestamps. */
+async function whisperChunk(audio: Float32Array, task: 'transcribe' | 'translate', language: string, processors: LogitsProcessorList, prompt: number[] | undefined): Promise<RawChunk[]> {
+  const out = await asr!(audio, {
+    return_timestamps: 'word',
+    task,
+    language,
+    logits_processor: processors,
+    // The prompt replaces the usual start tokens (it already holds language and task).
+    ...(prompt ? { decoder_input_ids: prompt } : {}),
+  } as never)
+  const result = Array.isArray(out) ? out[0] : out
+  return (result.chunks ?? [{ timestamp: [0, null], text: result.text }]) as RawChunk[]
 }
 
 self.onmessage = async (e: MessageEvent<ToWorker>) => {

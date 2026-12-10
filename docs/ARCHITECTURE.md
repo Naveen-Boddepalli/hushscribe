@@ -37,6 +37,21 @@ src/App.tsx               projects, the current job, undo history, playback time
 
 Worker messages are typed as discriminated unions in `src/workers/protocol.ts`.
 
+### Instant (Moonshine)
+
+The Instant model is [Moonshine](https://huggingface.co/UsefulSensors/moonshine-base) base. Whisper pads every chunk to 30 seconds; Moonshine reads only the audio it's given, which makes it quick on short phrases and on the CPU. It returns text only, English only, with no timestamps, so the worker handles it differently (`family: 'moonshine'` in `models.ts`):
+- **Chunks** are phrase-sized, at most 12 s, splitting at short pauses.
+- **Word times** come from `spreadWords` (`src/lib/spread.ts`). Each chunk's text is shared out over the stretches Silero heard as speech, by word length, so pauses fall between words rather than inside them. On the test clip they land within 0.3 s of Whisper's own.
+- **Confidence** is measured the same way as for Whisper, over Moonshine's whole vocabulary less its special tokens.
+- **Language detection and custom words** are skipped, since Moonshine supports neither.
+
+`modelForTask` uses Fast (Whisper base) instead whenever the job isn't English transcription.
+
+Other models were considered:
+- **Parakeet CTC:** writes no punctuation or capitals.
+- **Cohere Transcribe 2:** has word timestamps and 14 languages, but Transformers.js doesn't support it yet.
+- **The older Cohere model:** its encoder is 1.4 GB or more.
+
 ## Finding speakers
 
 `Diarizer` (`src/lib/diarizer.ts`) runs `src/workers/diarize.worker.ts`:
@@ -139,6 +154,7 @@ Nothing is sent anywhere. The offline test (`e2e/offline.mjs`) checks this in CI
 | Model | Used for | Hugging Face repo |
 | --- | --- | --- |
 | Whisper base, small, large-v3 turbo | Speech recognition | `onnx-community/whisper-*_timestamped` |
+| Moonshine base | Speech recognition in English (Instant) | `onnx-community/moonshine-base-ONNX` |
 | Silero VAD | Skipping silence | `onnx-community/silero-vad` |
 | pyannote segmentation 3.0 | Who speaks when | `onnx-community/pyannote-segmentation-3.0` |
 | WeSpeaker ResNet34-LM | Voice prints | `onnx-community/wespeaker-voxceleb-resnet34-LM` |

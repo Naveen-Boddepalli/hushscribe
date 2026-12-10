@@ -138,13 +138,13 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', flush)
   }, [])
 
-  const model = device && tier ? modelForTask(tier, device, task) : null
+  const model = device && tier ? modelForTask(tier, device, task, language) : null
   const busy = job.phase === 'live' || job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'finding' || job.phase === 'transcribing'
 
   const runJob = useCallback(
     async (p: Project) => {
       if (!device || !tier) return
-      const choice = modelForTask(p.tier, device, p.task)
+      const choice = modelForTask(p.tier, device, p.task, p.language)
       setJob({ phase: 'decoding', projectId: p.id })
       try {
         const audio = await decodeToMono16k(p.media)
@@ -274,7 +274,7 @@ export default function App() {
     // Sharing stopped from the browser's own bar ends the session too.
     for (const t of capture.stream.getTracks()) t.addEventListener('ended', () => void stopLiveRef.current())
 
-    const choice = modelForTask(tier, device, task)
+    const choice = modelForTask(tier, device, task, language)
     const session = transcriber
       .load(choice, (loaded, total) => setLive((l) => l && { ...l, loading: { loaded, total } }))
       .then(() => {
@@ -985,7 +985,15 @@ export default function App() {
           <StartScreen
             device={device}
             tier={tier}
-            onTier={(t) => (setTier(t), storeSetting('tier', t))}
+            onTier={(t) => {
+              setTier(t)
+              storeSetting('tier', t)
+              // Instant is English only: picking it means English, unless another language was chosen on purpose.
+              if (t === 'instant' && language === 'auto') {
+                setLanguage('en')
+                storeSetting('language', 'en')
+              }
+            }}
             language={language}
             onLanguage={(code) => (setLanguage(code), storeSetting('language', code))}
             task={task}
@@ -1013,7 +1021,7 @@ export default function App() {
                   </span>
                   <span className="chip">
                     <Cpu />
-                    {device ? modelForTask(project.tier, device, project.task).label : project.tier}
+                    {device ? modelForTask(project.tier, device, project.task, project.language).label : project.tier}
                   </span>
                   {project.duration > 0 && (
                     <span className="chip">
