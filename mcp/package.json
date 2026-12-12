@@ -1,0 +1,33 @@
+{
+  "name": "hushscribe-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": "24.x"
+  },
+  "bin": {
+    "hushscribe-mcp": "dist/server.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "wavefile": "^11.0.0",
+    "zod": "^4.0.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node check.mjs",
+    "prepack": "npm run build"
+  },
+  "description": "Local transcription, speaker detection and subtitle tools over MCP",
+  "files": [
+    "dist/server.mjs"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Naveen-Boddepalli/hushscribe.git",
+    "directory": "mcp"
+  }
+}

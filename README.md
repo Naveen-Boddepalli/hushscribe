@@ -225,6 +225,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 [`vercel.json`](vercel.json) has the full set of headers and cache rules used for the live site.
 
+For local automation, the optional [MCP server](mcp/README.md) transcribes English, labels speakers, formats SRT and renders captions with optional FFmpeg. Your MCP client receives the results.
+
 ## Contributing
 
 Bug reports, fixes and ideas are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md): it covers setup, tests, code style and what runs on a pull request. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app is put together.
