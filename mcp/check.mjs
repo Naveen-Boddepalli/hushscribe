@@ -61,6 +61,17 @@ try {
     const decoded = await transcribe(file)
     assert.ok(!decoded.isError, decoded.content[0].text)
     assert.match(decoded.content[0].text, /network/i)
+    assert.equal(tools.find(t => t.name === 'burn_captions').annotations.readOnlyHint, false)
+    const rendered = await client.callTool({ name: 'burn_captions', arguments: { file, segments: [cue] } })
+    assert.ok(!rendered.isError, rendered.content[0].text)
+    const output = rendered.structuredContent.file
+    assert.match(output, /^captioned-[a-f0-9-]+\.mp4$/)
+    const visible = (name, time) => execFileSync(ffmpeg, ['-v', 'error', '-ss', time, '-i', join(root, name),
+      '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1']).some(pixel => pixel > 100)
+    assert.equal(visible(file, '2'), false)
+    assert.equal(visible(output, '0.5'), false)
+    assert.equal(visible(output, '2'), true)
+    assert.match((await transcribe(output)).content[0].text, /network/i)
   }
   console.log('MCP checks passed')
 } finally {
