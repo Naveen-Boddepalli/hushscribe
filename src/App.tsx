@@ -1,6 +1,8 @@
 import { ArrowDown, AudioLines, Braces, Captions, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Cpu, Eye, FileText, FileType2, Film, Hash, Keyboard, Languages, ListChecks, Mic, Monitor, MonitorUp, Moon, Palette, Pause, Play, Plus, Redo2, RotateCcw, Scissors, Search, Sparkles, Square, Sun, Undo2, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { flushSync } from 'react-dom'
+import { BrowserTools } from './components/BrowserTools'
+import type { Request as BrowserRequest } from './lib/webmcp'
 import { BURN_EVENT, BurnButton } from './components/BurnButton'
 import { CaptionPanel } from './components/CaptionPanel'
 import { CaptionStage } from './components/CaptionStage'
@@ -924,6 +926,26 @@ export default function App() {
     }
   }
 
+  const handleBrowserRequest = (request: BrowserRequest) => {
+    if (!project || busy || !['idle', 'done', 'error'].includes(spkJob.phase)) return 'Project unavailable.'
+    switch (request.kind) {
+      case 'resume':
+        if (!resumable) return 'No unfinished transcription to resume.'
+        void runJob(project)
+        return 'Transcription requested.'
+      case 'export':
+        if (!project.segments.length) return 'No subtitles to export.'
+        void exportAs(request.format)
+        return 'Local export requested. Check the browser for the result.'
+      case 'rename': {
+        const id = 'S' + request.speaker
+        if (!shownSpeakers.some(s => s.id === id)) return 'Speaker unavailable.'
+        renameSpeaker(id, request.name)
+        return 'Speaker renamed.'
+      }
+    }
+  }
+
   /** Everything the palette can do right now. Built when it opens, so it reads current state. */
   const buildCommands = (): Command[] => {
     const commands: Command[] = []
@@ -1142,6 +1164,7 @@ export default function App() {
                     <Play /> Resume transcription
                   </button>
                 )}
+                {!busy && <BrowserTools key={project.id} title={project.name} onRequest={handleBrowserRequest} />}
                 {canTranslate && (
                   <button onClick={makeEnglishVersion} title="Translate the speech into English with Whisper (makes a new project)">
                     <Languages /> Make an English version
