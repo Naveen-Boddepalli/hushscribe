@@ -13,6 +13,6 @@ Review of the twelve feature suggestions, 12 December 2026. The commit hashes be
 | 7 | Live transcription | [Microphone and shared tab audio](../src/lib/liveCapture.ts) implemented (fc86a13). |
 | 8 | Flag uncertain words | [Token confidence](../src/lib/confidence.ts) and editor review implemented (7f3b35a). |
 | 9 | Alternative speech model | [Instant](../src/lib/models.ts) uses Moonshine for English with estimated word times and Whisper fallback for other languages (16141ca). |
-| 10 | Local MCP server | In progress. Start with transcription and SRT export, then evaluate speaker detection and captioned video. |
+| 10 | Local MCP server | [English WAV transcription and SRT export](../mcp/README.md) implemented locally. Speaker detection, captioned video and npm distribution remain open. |
 | 11 | Browser WebMCP | Exploratory. Separate from the local server. |
 | 12 | Developer MCP integrations | Optional tooling for contributors. |
