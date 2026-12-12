@@ -29,6 +29,8 @@ try {
   assert.equal(result.content[0].text, '1\n00:00:01,250 --> 00:00:03,000\nHello, world!\n')
   assert.equal((await exportSrt([{ ...cue, end: 1 }])).isError, true)
   assert.ok(tools.some(t => t.name === 'transcribe'))
+  assert.ok(tools.some(t => t.name === 'find_speakers'))
+  assert.match((await exportSrt([{ ...cue, speaker: 'S1' }])).content[0].text, /S1: Hello/)
   const transcribe = file => client.callTool({ name: 'transcribe', arguments: { file } })
   for (const name of ['../outside.wav', join(temp, 'outside.wav'), 'link.wav', 'file.txt']) {
     const denied = await transcribe(name)
@@ -40,6 +42,14 @@ try {
     assert.ok(!result.isError, result.content[0].text)
     const { segments } = result.structuredContent
     assert.match((await exportSrt(segments)).content[0].text, /network/i)
+  }
+  if (process.argv.includes('--speakers')) {
+    const result = await client.callTool({ name: 'find_speakers', arguments: {
+      file: 'offline-check.wav', segments: [{ ...cue, start: 0, end: 5 }],
+    } })
+    assert.ok(!result.isError, result.content[0].text)
+    assert.equal(result.structuredContent.speakers, 1)
+    assert.equal(result.structuredContent.segments[0].speaker, 'S1')
   }
   console.log('MCP checks passed')
 } finally {

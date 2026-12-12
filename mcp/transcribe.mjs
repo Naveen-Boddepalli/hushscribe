@@ -31,7 +31,7 @@ function checkPath(root, path) {
   }
 }
 
-async function readAudio(root, file) {
+export async function readAudio(root, file) {
   const requested = resolve(root, file)
   checkPath(root, requested)
   const path = await realpath(requested)
