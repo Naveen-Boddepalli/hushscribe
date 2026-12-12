@@ -206,3 +206,17 @@ export function lineCut(cuts: readonly Cut[], s: Segment): 'none' | 'some' | 'al
   const n = s.words.filter((w) => isCut(cuts, w.start, w.end)).length
   return n === 0 ? 'none' : n === s.words.length ? 'all' : 'some'
 }
+
+/** Only unambiguous, timed English hesitations. Leave "like", "well" and "you know" alone. */
+export function fillerCuts(segments: readonly Segment[], cuts: readonly Cut[]): Cut[] {
+  const found: Cut[] = []
+  for (const { words } of segments) {
+    if (!words) continue
+    words.forEach((word, i) => {
+      if (!/^[\s\p{P}]*u+(?:m+|h+)[\s\p{P}]*$/iu.test(word.text)) return
+      if (word.end - word.start < EPS || isCut(cuts, word.start, word.end)) return
+      found.push(wordSpan(words, i))
+    })
+  }
+  return found
+}

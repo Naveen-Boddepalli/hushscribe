@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanTitle, parsePoints, planSummary, summarize, summaryMarkdown } from './summarize'
+import { actionItems, cleanTitle, parsePoints, planSummary, summarize, summaryMarkdown } from './summarize'
 import type { Segment } from './types'
 
 const g = globalThis as Record<string, unknown>
@@ -99,5 +99,19 @@ describe('summaryMarkdown', () => {
   it('writes the sections that have content', () => {
     const md = summaryMarkdown('Talk', { tldr: 'Short.', points: ['A', 'B'], chapters: [{ start: 0, title: 'Intro' }, { start: 90, title: 'Q&A' }], engine: 'local', createdAt: 0 }, (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`)
     expect(md).toBe('# Talk\n\n## Summary\n\nShort.\n\n## Key points\n\n- A\n- B\n\n## Chapters\n\n- 0:00 Intro\n- 1:30 Q&A\n')
+  })
+})
+
+describe('possible action items', () => {
+  it('joins split commitments, quotes requests and preserves their source times', () => {
+    const actions = actionItems([seg(0, 'Great. I’ll send'), seg(1, 'the notes tomorrow.'), seg(2, 'Could you book a room?')], 'en')
+    expect(actions).toEqual([{ start: 0, text: 'I’ll send the notes tomorrow.' }, { start: 6, text: 'Could you book a room?' }])
+    const md = summaryMarkdown('Talk', { tldr: '', points: [], chapters: [], engine: 'keywords', createdAt: 0 }, String, actions)
+    expect(md).toContain('- [ ] 6 Could you book a room?')
+  })
+
+  it('skips negations, other languages and speaker changes within a phrase', () => {
+    expect(actionItems([seg(0, 'I will not go. Please don’t call.'), seg(1, 'We need to'), { ...seg(2, 'go.'), speaker: 'S2' }], 'en')).toEqual([])
+    expect(actionItems([seg(0, 'Please call me.')], 'fr')).toEqual([])
   })
 })

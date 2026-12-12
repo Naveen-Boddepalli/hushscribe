@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCut, coverage, lineCut, toggleCut, cutAt, cutSegments, editedDuration, isCut, keptSlices, normalizeCuts, pauseCuts, restoreRange, toEdited, totalCut, wordSpan, wordsSpan } from './cuts'
+import { fillerCuts, addCut, coverage, lineCut, toggleCut, cutAt, cutSegments, editedDuration, isCut, keptSlices, normalizeCuts, pauseCuts, restoreRange, toEdited, totalCut, wordSpan, wordsSpan } from './cuts'
 import type { Segment } from './types'
 
 const w = (text: string, start: number, end: number) => ({ text, start, end })
@@ -143,5 +143,22 @@ describe('toggleCut', () => {
     const cuts = toggleCut([{ start: 0, end: 4 }], [line], 0, 9, 13)
     expect(cuts).toEqual([{ start: 0, end: 3 }])
     expect(lineCut(cuts, line)).toBe('some')
+  })
+})
+
+describe('filler cuts', () => {
+  it('uses the existing word cut and keeps the original transcript', () => {
+    const cuts = fillerCuts([line], [])
+    expect(cuts).toEqual([{ start: 1, end: 2 }])
+    expect(cutSegments([line], cuts)[0].text).toBe('so I think')
+    expect(line.text).toBe('so um I think')
+    expect(fillerCuts([line], cuts)).toEqual([])
+  })
+
+  it('accepts punctuation and stretched sounds, leaving ambiguous words and untimed text alone', () => {
+    const words = ['Umm,', ' UH!', ' like', ' well', ' uh-huh', ' umbrella'].map((text, i) => w(text, i, i + 1))
+    expect(fillerCuts([{ ...line, words }, { ...line, text: 'um', words: undefined }], [])).toEqual([
+      { start: 0, end: 1 }, { start: 1, end: 2 },
+    ])
   })
 })

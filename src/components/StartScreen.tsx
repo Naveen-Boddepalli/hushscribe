@@ -2,6 +2,7 @@ import { Check, ChevronRight, Cpu, Gauge, Infinity as InfinityIcon, Lock, Mic, M
 import { canShareTab, canUseMic, type LiveSource } from '../lib/liveCapture'
 import { defaultTier, instantCan, LANGUAGES, modelFor, type DeviceInfo, type ModelChoice } from '../lib/models'
 import type { ModelTier } from '../lib/types'
+import { FolderImport } from './FolderImport'
 import { Dropzone } from './Dropzone'
 
 type Task = 'transcribe' | 'translate'
@@ -19,6 +20,7 @@ interface Props {
   model: ModelChoice | null
   busy: boolean
   onFile: (f: File) => void
+  onFiles: (files: File[]) => void
   /** Transcribe the microphone or a tab as it plays. */
   onLive: (source: LiveSource) => void
 }
@@ -39,7 +41,7 @@ const Meter = ({ n }: { n: number }) => (
 )
 
 /** First screen: the pitch, the dropzone and the transcription settings. */
-export function StartScreen({ device, tier, onTier, language, onLanguage, task, onTask, vocabulary, onVocabulary, model, busy, onFile, onLive }: Props) {
+export function StartScreen({ device, tier, onTier, language, onLanguage, task, onTask, vocabulary, onVocabulary, model, busy, onFile, onFiles, onLive }: Props) {
   return (
     <div className="start-wrap">
       <div className="aurora" aria-hidden>
@@ -68,6 +70,7 @@ export function StartScreen({ device, tier, onTier, language, onLanguage, task, 
         </div>
 
         <Dropzone onFile={onFile} disabled={!device || busy} />
+        <FolderImport onFiles={onFiles} disabled={!device || busy} />
         {(canUseMic() || canShareTab()) && (
           <div className="live-start">
             <span className="muted small">Or transcribe live, as it happens:</span>
