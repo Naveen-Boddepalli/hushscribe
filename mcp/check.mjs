@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, mkdir, symlink, copyFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +14,7 @@ const root = join(temp, 'media')
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [path('./dist/server.mjs'), root],
-  env: { HUSHSCRIBE_CACHE: process.env.HUSHSCRIBE_CACHE ?? '' },
+  env: { HUSHSCRIBE_FFMPEG: process.env.HUSHSCRIBE_FFMPEG ?? '', HUSHSCRIBE_CACHE: process.env.HUSHSCRIBE_CACHE ?? '' },
 })
 try {
   await mkdir(root)
@@ -50,6 +51,16 @@ try {
     assert.ok(!result.isError, result.content[0].text)
     assert.equal(result.structuredContent.speakers, 1)
     assert.equal(result.structuredContent.segments[0].speaker, 'S1')
+  }
+  if (process.argv.includes('--media')) {
+    const ffmpeg = process.env.HUSHSCRIBE_FFMPEG
+    assert.ok(ffmpeg)
+    const file = 'test video.mp4'
+    execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=320x180:d=6',
+      '-i', join(root, 'offline-check.wav'), '-c:v', 'libx264', '-c:a', 'aac', join(root, file)])
+    const decoded = await transcribe(file)
+    assert.ok(!decoded.isError, decoded.content[0].text)
+    assert.match(decoded.content[0].text, /network/i)
   }
   console.log('MCP checks passed')
 } finally {

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { realpath, stat } from 'node:fs/promises'
+import { ffmpeg } from './media.mjs'
 import { loadSpeakers, findSpeakers } from './speakers.mjs'
 import { transcribe, prepareModel } from './transcribe.mjs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -56,7 +57,7 @@ if (process.argv[2]) {
       }
     })
   }
-  mediaTool('transcribe', 'Transcribe an English PCM WAV offline. Returns segments with estimated times in seconds.',
+  mediaTool('transcribe', 'Transcribe English offline with estimated times in seconds. ' + (ffmpeg ? 'Audio and video files supported.' : 'PCM WAV only.'),
     { file }, async (root, { file }, signal) => ({ segments: await transcribe(root, file, signal) }))
   mediaTool('find_speakers', 'Label timed transcript segments by voice using local pyannote and WeSpeaker models.',
     { file, segments: z.array(cue).min(1), speakers: z.number().int().min(1).max(6).optional() }, findSpeakers)

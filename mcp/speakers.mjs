@@ -16,7 +16,7 @@ export async function loadSpeakers(download) {
 }
 
 export async function findSpeakers(root, { file, segments, speakers }, signal) {
-  const audio = await readAudio(root, file)
+  const audio = await readAudio(root, file, signal)
   models ??= await loadSpeakers(false).catch(error => {
     throw new Error('Run --prepare-speakers first. ' + error.message)
   })

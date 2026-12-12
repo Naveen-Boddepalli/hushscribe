@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
-import { open, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { open } from 'node:fs/promises'
+import { decode, mediaPath } from './media.mjs'
 import wavefile from 'wavefile'
 import { chunkAudio } from '../src/lib/chunk.ts'
 import { modelFor } from '../src/lib/models.ts'
@@ -24,19 +24,9 @@ export async function prepareModel() {
   await model.dispose()
 }
 
-function checkPath(root, path) {
-  const name = relative(root, path)
-  if (isAbsolute(name) || name === '..' || name.startsWith('..' + sep) || !name.toLowerCase().endsWith('.wav')) {
-    throw new Error('Choose a WAV file inside the allowed directory.')
-  }
-}
-
-export async function readAudio(root, file) {
-  const requested = resolve(root, file)
-  checkPath(root, requested)
-  const path = await realpath(requested)
-  checkPath(root, path)
-  if (!(await stat(path)).isFile()) throw new Error('Expected a regular WAV file.')
+export async function readAudio(root, file, signal) {
+  const path = await mediaPath(root, file)
+  if (!path.toLowerCase().endsWith('.wav')) return decode(path, signal)
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
   try {
     const info = await handle.stat()
@@ -59,7 +49,7 @@ export async function readAudio(root, file) {
 }
 
 export async function transcribe(root, file, signal) {
-  const audio = await readAudio(root, file)
+  const audio = await readAudio(root, file, signal)
   const segments = []
   for (const { start, end, silent } of chunkAudio(audio, { sampleRate: rate, minSeconds: 3, maxSeconds: 12 })) {
     signal.throwIfAborted()
