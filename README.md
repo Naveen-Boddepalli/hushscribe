@@ -73,6 +73,7 @@ It's built for recordings you can't or don't want to share: interviews with sour
 - Fix text inline. **Split** with Enter, **join** with Backspace, and **undo or redo** anything.
 - **Waveform timeline**: drag a line's edges to retime it (they snap to words) or drag the line to move it. Keyboard nudging works too.
 - **Find and replace**, and a **karaoke highlight** of the word being spoken.
+- **Browser tools (experimental)**. In a browser with [WebMCP](https://developer.chrome.com/docs/ai/webmcp/updates), open a project and choose **Enable browser tools**. Review each request to resume transcription, save SRT or VTT locally, or rename a speaker by number. The tools return status messages only. Choose **Disable browser tools** to disconnect. Switching projects, starting transcription or reloading also disconnects.
 - **Media keys and the lock screen** control playback. Previous and next jump between lines, and the line being spoken shows under the title.
 - **Transcribe live** from your microphone or a browser tab (a meeting, a video, a stream), with the text appearing a moment after each phrase. When you stop, the recording is kept with the transcript, ready to edit and export like any other. A tab keeps its picture too.
 - **See which words to check.** Words Whisper wasn't sure of get a dotted underline. Press F8 to jump to the next one: it's selected and played, so you can listen and type the fix, or mark it right.

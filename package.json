@@ -25,6 +25,7 @@
     "images": "node scripts/make-images.mjs",
     "test:e2e": "npm run build && node e2e/offline.mjs",
     "test:launch": "npm run build && node e2e/launch.mjs",
+    "test:browser-tools": "npm run build && node e2e/browser-tools.mjs",
     "test:save": "npm run build && node e2e/save.mjs",
     "test:translate": "npm run build && node e2e/translate.mjs",
     "test:summary": "npm run build && node e2e/summary.mjs",
