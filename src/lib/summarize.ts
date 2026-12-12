@@ -225,11 +225,39 @@ export async function summarize(
   }
 }
 
+export type ActionItem = Pick<Segment, 'start' | 'text'>
+
+/** Quote explicit commitments and requests so the user can check them against the recording. */
+export function actionItems(segments: readonly Segment[], language: string): ActionItem[] {
+  if (language !== 'en') return []
+  const out: ActionItem[] = []
+  const commitment = /^(?:(?:i|we)(?:['’]ll| will| need to)|(?:can|could|would) you(?: please)?|please|action item[,:]?|remind me to)\s+(?!(?:not|never|be|have to|don['’]t)\b)\p{L}/iu
+  let text = ''
+  let start = 0
+  const flush = () => {
+    if (commitment.test(text)) out.push({ start, text })
+    text = ''
+  }
+  for (const [i, s] of segments.entries()) {
+    const prev = segments[i - 1]
+    if (prev && (prev.speaker !== s.speaker || s.start - prev.end > 1.5 || text.length > 300)) flush()
+    for (const part of s.text.trim().split(/(?<=[.!?])\s+/)) {
+      if (!part) continue
+      if (!text) start = s.start
+      text = text ? text + ' ' + part : part
+      if (/[.!?]$/.test(part)) flush()
+    }
+  }
+  flush()
+  return out
+}
+
 /** The summary as a Markdown document. */
-export function summaryMarkdown(title: string, s: Summary, clock: (t: number) => string): string {
+export function summaryMarkdown(title: string, s: Summary, clock: (t: number) => string, actions: ActionItem[] = []): string {
   const out = [`# ${title}`, '']
   if (s.tldr) out.push('## Summary', '', s.tldr, '')
   if (s.points.length) out.push('## Key points', '', ...s.points.map((p) => `- ${p}`), '')
+  if (actions.length) out.push('## Possible action items', '', ...actions.map(a => `- [ ] ${clock(a.start)} ${a.text}`), '')
   if (s.chapters.length) out.push('## Chapters', '', ...s.chapters.map((c) => `- ${clock(c.start)} ${c.title}`), '')
   return out.join('\n')
 }

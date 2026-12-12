@@ -619,3 +619,5 @@ select.spk-mini { margin-left: 0; font-weight: 550; font-size: 12px; max-width: 
   .sheet-grid { columns: 1; }
   .pal-foot { display: none; }
 }
+
+.folder-files { max-height: 9rem; overflow: auto; overflow-wrap: anywhere; padding-left: 1.5rem; }

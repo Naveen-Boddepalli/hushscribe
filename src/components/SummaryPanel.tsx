@@ -1,8 +1,8 @@
 import { Copy, Download, ListTree, RefreshCw, Sparkles } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { chapterCount, chaptersText } from '../lib/chapters'
 import { formatClock } from '../lib/export'
-import { embedModel, LOCAL_LLM, planSummary, summarize, type Summary, type SummaryPlan, type SummaryProgress } from '../lib/summarize'
+import { actionItems, embedModel, LOCAL_LLM, planSummary, summarize, type Summary, type SummaryPlan, type SummaryProgress } from '../lib/summarize'
 import type { Segment } from '../lib/types'
 import { toast } from '../ui/toast'
 
@@ -45,6 +45,7 @@ export function SummaryPanel({ summary, segments, duration, language, disabled, 
   const [engine, setEngine] = useState<SummaryPlan['engine'] | null>(null)
   const [stalled, setStalled] = useState(false)
   const abort = useRef<AbortController | null>(null)
+  const actions = useMemo(() => disabled ? [] : actionItems(segments, language), [disabled, segments, language])
   const chapters = chapterCount(duration) > 0
 
   useEffect(() => {
@@ -141,6 +142,24 @@ export function SummaryPanel({ summary, segments, duration, language, disabled, 
         </p>
       )}
 
+      {actions.length > 0 && !working && (
+        <div className="sum-block">
+          <div className="panel-h">
+            <h3>Possible action items</h3>
+            <button className="ghost icon sm" aria-label="Copy action items" onClick={() => copy(actions.map(a => `- [ ] ${formatClock(a.start)} ${a.text}`).join('\n'), 'Action items')}>
+              <Copy />
+            </button>
+          </div>
+          <ol className="sum-chapters">
+            {actions.map((a, i) => (
+              <li key={i}>
+                <button className="ts" onClick={() => onSeek(a.start)}>{formatClock(a.start)}</button>
+                <span>{a.text}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {summary && !working && (
         <>
           {summary.tldr && (

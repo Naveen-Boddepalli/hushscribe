@@ -22,7 +22,7 @@ import { canShareTab, canUseMic, LiveCapture, openSource, type LiveSource } from
 import { LiveSession } from './lib/liveSession'
 import { recordingName } from './lib/live'
 import { remux } from './lib/remux'
-import { cutSegments, editedDuration, isCut, normalizeCuts, pauseCuts, toggleCut, totalCut, type Cut } from './lib/cuts'
+import { cutSegments, editedDuration, fillerCuts, isCut, normalizeCuts, pauseCuts, toggleCut, totalCut, type Cut } from './lib/cuts'
 import { markChecked, nextUnsure, unsureWords, type UnsureWord } from './lib/confidence'
 import type { RenderMode } from './lib/burn'
 import { decodeToMono16k, SAMPLE_RATE } from './lib/audio'
@@ -33,7 +33,7 @@ import { connectMediaSession, showLine } from './lib/mediaSession'
 import { languageLabel, translatedSegments } from './lib/translate'
 import { TranslateDialog } from './components/TranslateDialog'
 import { SummaryPanel } from './components/SummaryPanel'
-import { summaryMarkdown } from './lib/summarize'
+import { actionItems, summaryMarkdown } from './lib/summarize'
 import { computePeaks } from './lib/peaks'
 import { replaceAll, replaceAt } from './lib/find'
 import { checkAll, fixSegments } from './lib/rules'
@@ -139,7 +139,9 @@ export default function App() {
   }, [])
 
   const model = device && tier ? modelForTask(tier, device, task, language) : null
-  const busy = job.phase === 'live' || job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'finding' || job.phase === 'transcribing'
+  const [queued, setQueued] = useState<File[]>([])
+  const [opening, setOpening] = useState(false)
+  const busy = opening || queued.length > 0 || job.phase === 'live' || job.phase === 'decoding' || job.phase === 'loading' || job.phase === 'finding' || job.phase === 'transcribing'
 
   const runJob = useCallback(
     async (p: Project) => {
@@ -188,7 +190,8 @@ export default function App() {
             )
           },
         })
-        if (!cancelled) setProject((cur) => (cur?.id === p.id ? { ...cur, complete: true } : cur))
+        if (cancelled) setQueued([])
+        else setProject((cur) => (cur?.id === p.id ? { ...cur, complete: true } : cur))
         setJob((j) => ({
           phase: cancelled ? 'cancelled' : 'done',
           projectId: p.id,
@@ -200,13 +203,14 @@ export default function App() {
         }))
       } catch (err) {
         console.error(err)
+        setQueued([])
         setJob({ phase: 'error', projectId: p.id, error: err instanceof Error ? err.message : String(err) })
       }
     },
     [device, tier],
   )
 
-  const handleFile = async (file: File) => {
+  const handleFile = async (file: File, rest: File[] = []) => {
     if (!tier) return
     const p: Project = {
       id: newId(),
@@ -224,13 +228,24 @@ export default function App() {
       processedSeconds: 0,
       complete: false,
     }
-    await saveProject(p)
-    withTransition(() => {
-      setProject(p)
-      setCurrentTime(0)
-    })
-    refreshList()
-    void runJob(p)
+    setOpening(true)
+    try {
+      await saveProject(p)
+      const start = () => {
+        setQueued(rest)
+        setProject(p)
+        setCurrentTime(0)
+        setOpening(false)
+        refreshList()
+        void runJob(p)
+      }
+      if (queued.length) start()
+      else withTransition(start)
+    } catch (err) {
+      setOpening(false)
+      setQueued([])
+      toast({ kind: 'error', title: `Could not save ${file.name}`, sub: String(err) })
+    }
   }
 
   // ── Live transcription: the microphone or a tab, transcribed phrase by phrase ──
@@ -379,6 +394,22 @@ export default function App() {
     opened.current = incoming
     void startFile.current(incoming)
   }, [incoming, device, tier, busy])
+
+  // Wait for React to apply the last streamed lines, then flush the project
+  // before switching files. The ordinary debounced save would be cancelled.
+  useEffect(() => {
+    if (!queued.length || opening) return
+    if (job.phase !== 'done' || !project?.complete || job.projectId !== project.id) return
+    let active = true
+    void saveProject(project).then(() => {
+      if (active) void startFile.current(queued[0], queued.slice(1))
+    }, err => {
+      if (!active) return
+      setQueued([])
+      toast({ kind: 'error', title: 'Folder stopped. Could not save the transcript.', sub: String(err) })
+    })
+    return () => { active = false }
+  }, [queued, opening, job.phase, job.projectId, project])
 
   /** A new project with the same recording, translated into English. */
   const makeEnglishVersion = async () => {
@@ -833,6 +864,14 @@ export default function App() {
   const renderEdited = (mode: RenderMode) => window.dispatchEvent(new CustomEvent(BURN_EVENT, { detail: mode }))
   const resumable = project && !project.complete && !busy && project.media.size > 0 && project.processedSeconds < project.duration
   const spokenLanguage = project?.language === 'auto' ? project.detectedLanguage : project?.language
+  const fillers = useMemo(() => {
+    if (!project || busy || spokenLanguage !== 'en' || project.translatedFrom || project.task === 'translate') return []
+    return fillerCuts(project.segments, cuts)
+  }, [project, busy, spokenLanguage, cuts])
+  const removeFillers = () => {
+    editCuts((old, cur) => normalizeCuts([...old, ...fillers], cur.duration))
+    toast({ kind: 'ok', title: 'Cut filler words', sub: `Review the recording · ${MOD}Z undoes it` })
+  }
   const canTranslate = !!project && project.complete && !busy && project.task !== 'translate' && !project.translatedFrom && !!spokenLanguage && spokenLanguage !== 'en'
   const canTranslateText = !!project && project.complete && !busy && !!spokenLanguage && project.segments.length > 0
 
@@ -847,10 +886,11 @@ export default function App() {
 
   const renameChapter = (index: number, title: string) =>
     setProject((cur) => (cur?.summary ? { ...cur, summary: { ...cur.summary, chapters: cur.summary.chapters.map((c, i) => (i === index ? { ...c, title } : c)) }, updatedAt: Date.now() } : cur))
+  const summaryLanguage = project?.task === 'translate' ? 'en' : spokenLanguage ?? 'en'
   const saveSummary = async () => {
     if (!project?.summary) return
     const name = `${stripExt(project.name)} summary.md`
-    const text = summaryMarkdown(stripExt(project.name), project.summary, formatClock)
+    const text = summaryMarkdown(stripExt(project.name), project.summary, formatClock, actionItems(project.segments, summaryLanguage))
     try {
       const r = await saveBlob(new Blob([text], { type: 'text/markdown;charset=utf-8' }), name, { description: 'Markdown', mime: 'text/markdown;charset=utf-8', ext: 'md' })
       if (!('cancelled' in r)) toast({ kind: 'ok', title: `Saved ${r.saved}`, sub: r.where === 'file' ? 'Written to the folder you chose' : 'Check your downloads' })
@@ -913,6 +953,7 @@ export default function App() {
         hasLines && issues.size > 0 && !busy && { id: 'fix', label: `Fix ${issues.size} hard-to-read line${issues.size === 1 ? '' : 's'}`, icon: Wand2, keywords: 'rules subtitles', run: () => edit((segs) => fixSegments(segs, rules, project.duration)) },
         issues.size > 0 && { id: 'next-issue', label: 'Next line to check', icon: ArrowDown, keywords: 'rules issue', run: () => (setTab('rules'), nextIssue()) },
         hasLines && !busy && { id: 'speakers', label: shownSpeakers.length ? 'Find speakers again' : 'Find speakers', icon: Users, keywords: 'diarize who', run: () => (setTab('speakers'), void findSpeakers()) },
+        fillers.length > 0 && { id: 'fillers', label: 'Cut filler words', icon: Scissors, keywords: 'um uh remove', run: removeFillers },
         hasLines && !busy && { id: 'pauses', label: 'Shorten long pauses', icon: Scissors, keywords: 'cut silence trim edit video', run: shortenPauses },
         cuts.length > 0 && !busy && { id: 'restore-cuts', label: 'Put back everything cut', icon: RotateCcw, keywords: 'restore uncut', run: restoreCuts },
         cuts.length > 0 && { id: 'skip-cuts', label: skipCuts ? 'Play cut parts too' : 'Skip cut parts while playing', icon: Scissors, run: () => setSkipCuts((v) => !v) },
@@ -1003,6 +1044,7 @@ export default function App() {
             model={model}
             busy={busy}
             onFile={handleFile}
+            onFiles={files => void handleFile(files[0], files.slice(1))}
             onLive={(s) => void startLive(s)}
           />
         ) : (
@@ -1085,6 +1127,11 @@ export default function App() {
               </div>
               <JobStatus job={job} project={project} />
               <div className="actions">
+                {queued.length > 0 && (
+                  <button disabled={opening} onClick={() => setQueued([])} title="Finish this file and skip the rest">
+                    Clear queue ({queued.length})
+                  </button>
+                )}
                 {busy && job.phase === 'transcribing' && (
                   <button onClick={() => transcriber.cancel()}>
                     <Square /> Stop
@@ -1139,7 +1186,7 @@ export default function App() {
                       summary={project.summary}
                       segments={project.segments}
                       duration={project.duration}
-                      language={spokenLanguage ?? 'en'}
+                      language={summaryLanguage}
                       disabled={busy || !project.complete || project.segments.length === 0}
                       onSummary={(summary) => setProject((cur) => (cur ? { ...cur, summary, updatedAt: Date.now() } : cur))}
                       onSeek={seekOnly}
@@ -1198,6 +1245,11 @@ export default function App() {
                       </button>
                     )}
                   </span>
+                )}
+                {fillers.length > 0 && (
+                  <button className="ghost sm" onClick={removeFillers} title="Cut timed English hesitations like ‘um’ and ‘uh’. Undo to restore them.">
+                    <Scissors /> Cut {fillers.length} filler{fillers.length === 1 ? '' : 's'}
+                  </button>
                 )}
                 {project.segments.length > 0 && !busy && (
                   <button className="ghost sm" onClick={shortenPauses} title="Cut every pause over a second down to 0.4 s, including silence at the start and end">

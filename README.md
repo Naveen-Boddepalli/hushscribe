@@ -58,6 +58,8 @@ It's built for recordings you can't or don't want to share: interviews with sour
 <td width="50%" valign="top">
 
 ### 🎙️ Transcribe
+
+- **Choose folder** to review audio and video files and transcribe them one at a time. Each recording becomes a separate local project. Subfolders are skipped. Clear the queue to finish just the current file. Keep the tab open while the queue runs.
 - **OpenAI Whisper** in three sizes (Fast, Balanced, Best). The app picks one for your device and shows the download size first.
 - **Instant**, for English: [Moonshine](https://huggingface.co/UsefulSensors/moonshine-base) base, a 63–154 MB download that's faster than the Fast model and quick on a computer with no WebGPU. It suits live transcription. It knows only English, so for another language or a translation the app uses Fast instead.
 - **About 100 languages**, detected automatically, with **word-level timings**.
@@ -76,8 +78,8 @@ It's built for recordings you can't or don't want to share: interviews with sour
 - **Media keys and the lock screen** control playback. Previous and next jump between lines, and the line being spoken shows under the title.
 - **Transcribe live** from your microphone or a browser tab (a meeting, a video, a stream), with the text appearing a moment after each phrase. When you stop, the recording is kept with the transcript, ready to edit and export like any other. A tab keeps its picture too.
 - **See which words to check.** Words Whisper wasn't sure of get a dotted underline. Press F8 to jump to the next one: it's selected and played, so you can listen and type the fix, or mark it right.
-- **Edit the recording by editing the text.** Select words and press ⌘/Ctrl+Shift+X, or click the scissors on a line, to cut them out. The pause after them goes too. Playback jumps over cuts, and "Shorten pauses" trims every silence over a second. The MP4 and subtitle exports leave the cut parts out, and you can export the edited video or audio on its own. Your transcript is never changed, so anything cut can be put back.
-- **Summary, key points and chapters**, made on your device. Chapters land where the topic changes, ready to paste into a YouTube description. Chrome's built-in model writes the summary where available, otherwise a small model runs on your graphics card. With neither, you still get chapters named by their keywords.
+- **Edit the recording by editing the text.** Select words and press ⌘/Ctrl+Shift+X, or click the scissors on a line, to cut them out. The pause after them goes too. “Cut fillers” removes timed English hesitations such as “um” and “uh” in one undoable edit. Playback jumps over cuts, and "Shorten pauses" trims every silence over a second. The MP4 and subtitle exports leave the cut parts out, and you can export the edited video or audio on its own. Your transcript is never changed, so anything cut can be put back.
+- **Summary, key points and chapters**, made on your device. The Summary panel flags possible English commitments and requests with clickable timestamps and a copyable checklist. Chapters land where the topic changes, ready to paste into a YouTube description. Chrome's built-in model writes the summary where available, otherwise a small model runs on your graphics card. With neither, you still get chapters named by their keywords.
 - **Subtitle rules**: line length, lines per subtitle, reading speed and time on screen are checked, and **fixed in one click**.
 
 </td>
