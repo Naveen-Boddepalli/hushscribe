@@ -18,6 +18,16 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "npm run build && node check.mjs"
+    "test": "npm run build && node check.mjs",
+    "prepack": "npm run build"
+  },
+  "description": "Local transcription, speaker detection and subtitle tools over MCP",
+  "files": [
+    "dist/server.mjs"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Naveen-Boddepalli/hushscribe.git",
+    "directory": "mcp"
   }
 }

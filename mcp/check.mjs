@@ -12,8 +12,8 @@ const path = relative => fileURLToPath(new URL(relative, import.meta.url))
 const temp = await mkdtemp(join(tmpdir(), 'hushscribe-mcp-'))
 const root = join(temp, 'media')
 const transport = new StdioClientTransport({
-  command: process.execPath,
-  args: [path('./dist/server.mjs'), root],
+  command: process.env.HUSHSCRIBE_BIN || process.execPath,
+  args: process.env.HUSHSCRIBE_BIN ? [root] : [path('./dist/server.mjs'), root],
   env: { HUSHSCRIBE_FFMPEG: process.env.HUSHSCRIBE_FFMPEG ?? '', HUSHSCRIBE_CACHE: process.env.HUSHSCRIBE_CACHE ?? '' },
 })
 try {

@@ -54,3 +54,9 @@ HUSHSCRIBE_FFMPEG=/path/to/ffmpeg npm test --prefix mcp -- --model --speakers --
 The first check launches the built server with an SDK client, exercises SRT export and rejects paths outside the media folder. The second also transcribes the repository's offline fixture using the prepared model and checks the resulting subtitles and speaker label.
 
 The media check creates a video, verifies the caption is visible only during the cue and transcribes the rendered audio.
+
+## Local CLI package
+
+After installing both sets of dependencies, run `cd mcp && npm pack`. Install the resulting archive in a separate Node project with `npm install /absolute/path/to/hushscribe-mcp-0.1.0.tgz`. Its local CLI supports `npx --no-install hushscribe-mcp --prepare-model` and `npx --no-install hushscribe-mcp /path/to/media`. The archive includes the compiled server and license. Models, FFmpeg and recordings stay out of the archive.
+
+To exercise a local installation from the source checkout, set `HUSHSCRIBE_BIN` to its absolute executable path before running the checks.
